@@ -1,0 +1,83 @@
+name: Daily movie sync
+
+on:
+  schedule:
+    # 05:10 Asia/Seoul (20:10 UTC on the previous day).
+    - cron: "10 20 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cineindex-daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CINEINDEX_URL: ${{ vars.CINEINDEX_URL }}
+      CINEINDEX_SYNC_SECRET: ${{ secrets.CINEINDEX_SYNC_SECRET }}
+    steps:
+      - name: Refresh movie catalogue
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${CINEINDEX_URL:-}" ]]; then
+            printf '::error::Set the CINEINDEX_URL repository variable to the public Render HTTPS origin.\n'
+            exit 1
+          fi
+          if [[ -z "${CINEINDEX_SYNC_SECRET:-}" ]]; then
+            printf '::error::Set the CINEINDEX_SYNC_SECRET repository secret to the web service SYNC_SECRET.\n'
+            exit 1
+          fi
+          if [[ ! "$CINEINDEX_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]]; then
+            printf '::error::CINEINDEX_URL must be an HTTPS origin without a path, query, or fragment.\n'
+            exit 1
+          fi
+
+          sync_url="${CINEINDEX_URL%/}/api/internal/sync"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          for attempt in 1 2 3; do
+            http_code="000"
+            if http_code="$(curl --silent --show-error --proto '=https' \
+              --connect-timeout 15 --max-time 120 \
+              --output "$response_file" --write-out '%{http_code}' \
+              --request POST --header "x-cineindex-sync: ${CINEINDEX_SYNC_SECRET}" \
+              "$sync_url")"; then
+              if [[ "$http_code" == "200" ]]; then
+                if python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          try:
+              result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          except (OSError, UnicodeError, json.JSONDecodeError):
+              sys.exit(1)
+
+          if result.get("ok") is not True or result.get("status") not in {"completed", "already_ran_today"}:
+              sys.exit(1)
+
+          print(f"Movie sync: {result['status']}; count={result.get('count', 0)}")
+          PY
+                then
+                  exit 0
+                fi
+              elif [[ "$http_code" =~ ^4[0-9][0-9]$ && "$http_code" != "429" ]]; then
+                printf '::error::Movie sync was rejected with HTTP %s. Check the URL and shared secret.\n' "$http_code"
+                exit 1
+              fi
+            fi
+
+            if [[ "$attempt" == "3" ]]; then
+              printf '::error::Movie sync did not complete after three attempts (last HTTP %s).\n' "$http_code"
+              exit 1
+            fi
+            printf 'Movie sync attempt %s did not complete (HTTP %s); retrying.\n' "$attempt" "$http_code"
+            sleep $((attempt * 20))
+          done

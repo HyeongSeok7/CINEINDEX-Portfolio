@@ -1,0 +1,123 @@
+import { demoMovie, demoMovies, filterMovies, type Movie } from "./catalog";
+import { cachedMovie, cachedMovies, withinWriteLimit } from "./data";
+import { withinPublicLimit } from "./public-limit";
+
+const API = "https://api.themoviedb.org/3";
+const genreNames:Record<number,string>={28:"액션",12:"모험",16:"애니메이션",35:"코미디",80:"범죄",99:"다큐멘터리",18:"드라마",10751:"가족",14:"판타지",36:"역사",27:"공포",10402:"음악",9648:"미스터리",10749:"로맨스",878:"SF",53:"스릴러",10752:"전쟁",37:"서부"};
+const countryNames:Record<string,string>={KR:"한국",US:"미국",JP:"일본",FR:"프랑스",GB:"영국",CA:"캐나다",DE:"독일",CN:"중국",IN:"인도"};
+const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(genreNames).map(([id,name])=>[name,Number(id)]));
+const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
+const certificationByAge:Record<string,string>={"전체 관람가":"ALL","12세 이상":"12","15세 이상":"15","19세 이상":"19"};
+type TmdbSummary={id:number;title:string;original_title:string;release_date?:string;overview?:string;poster_path?:string|null;genre_ids?:number[];origin_country?:string[];original_language?:string;vote_average?:number;vote_count?:number;adult?:boolean};
+type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:{results:{iso_3166_1:string;release_dates:{certification:string}[]}[]} };
+
+export function tmdbReady(){return Boolean(process.env.TMDB_ACCESS_TOKEN);}
+export function kobisReady(){return Boolean(process.env.KOBIS_API_KEY);}
+async function tmdb<T>(path:string,params:Record<string,string>={}):Promise<T>{
+  if(!process.env.TMDB_ACCESS_TOKEN) throw new Error("TMDB_NOT_CONFIGURED");
+  // Count every attempted external call, including detail fan-out and cron sync.
+  if(!await withinWriteLimit("upstream-global","tmdb-outbound",600))throw new Error("TMDB_UPSTREAM_LIMIT");
+  const url=new URL(API+path);url.searchParams.set("language","ko-KR");
+  for(const [key,value] of Object.entries(params)) if(value)url.searchParams.set(key,value);
+  const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.TMDB_ACCESS_TOKEN,Accept:"application/json"},signal:AbortSignal.timeout(8000),next:{revalidate:900}});
+  if(!response.ok)throw new Error("TMDB_HTTP_"+response.status);
+  return response.json() as Promise<T>;
+}
+function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
+  const countryCode=detail?.production_countries?.[0]?.iso_3166_1??m.origin_country?.[0];
+  const genreIds=m.genre_ids ?? detail?.genres?.map(g=>g.id) ?? [];
+  const kr=detail?.release_dates?.results.find(r=>r.iso_3166_1==="KR");
+  const age=kr?.release_dates.map(r=>r.certification).find(Boolean)?.toUpperCase() || null;
+  const displayAge=age==="ALL"||age==="G"?"전체 관람가":age==="12"||age==="12+"?"12세 이상":age==="15"||age==="15+"?"15세 이상":age==="18"||age==="18+"||age==="19"||age==="19+"?"19세 이상":null;
+  return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
+}
+export async function searchCatalog(filters:{q?:string;genre?:string;country?:string;kind?:string;age?:string;page?:number}):Promise<{movies:Movie[];source:"demo"|"tmdb";error?:string;page:number;totalPages:number}>{
+  const page=Math.max(1,Math.min(50,filters.page??1));
+  if(!tmdbReady())return {movies:filterMovies(demoMovies,filters),source:"demo",page:1,totalPages:1};
+  try{
+    if(!await withinPublicLimit("catalog-search",120,1200)){
+      const cached=await cachedMovies(true);
+      if(cached.length)return {movies:filterMovies(cached,filters),source:"tmdb",error:"검색 요청이 많아 최근 영화 정보를 보여드립니다. 잠시 후 다시 시도해 주세요.",page:1,totalPages:1};
+      return {movies:filterMovies(demoMovies,filters),source:"demo",error:"검색 요청이 많아 시연 목록을 보여드립니다. 잠시 후 다시 시도해 주세요.",page:1,totalPages:1};
+    }
+    const q=(filters.q??"").trim();
+    const params:Record<string,string>={include_adult:"false",region:"KR",page:String(page)};
+    if(q)params.query=q;else{
+      params.sort_by="popularity.desc";
+      if(filters.genre&&genreIdsByName[filters.genre])params.with_genres=String(genreIdsByName[filters.genre]);
+      if(filters.country&&countryCodesByName[filters.country])params.with_origin_country=countryCodesByName[filters.country];
+      if(filters.kind==="애니메이션")params.with_genres="16";
+      if(filters.kind==="극영화")params.without_genres="16";
+      if(filters.age&&certificationByAge[filters.age]){params.certification_country="KR";params.certification=certificationByAge[filters.age];}
+    }
+    const data=await tmdb<{results:TmdbSummary[];total_pages:number}>(q?"/search/movie":"/discover/movie",params);
+    const needDetails=Boolean(q&&(filters.country||filters.age));
+    const summaries=data.results.filter(movie=>movie.adult!==true);
+    const movies:Movie[]=[];
+    if(needDetails){
+      for(let start=0;start<summaries.length;start+=4){
+        const batch=await Promise.all(summaries.slice(start,start+4).map(async m=>{
+          try{const detail=await tmdb<TmdbDetail>("/movie/"+m.id,{append_to_response:"release_dates"});return detail.adult?null:fromTmdb(detail,detail);}
+          catch{return fromTmdb(m);}
+        }));
+        movies.push(...batch.filter((movie):movie is Movie=>Boolean(movie)));
+      }
+    }else movies.push(...summaries.map(summary=>fromTmdb(summary)));
+    // Discover applied country/certification filters, but its summaries do not confirm those fields.
+    return {movies:filterMovies(movies,q?filters:{genre:filters.genre,kind:filters.kind}),source:"tmdb",page,totalPages:Math.min(50,data.total_pages||1)};
+  }catch{
+    try{const cached=await cachedMovies(true);if(cached.length)return {movies:filterMovies(cached,filters),source:"tmdb",error:"영화 정보 제공처가 지연되어 최근에 보관한 정보를 보여드립니다.",page:1,totalPages:1};}catch{}
+    return {movies:filterMovies(demoMovies,filters),source:"demo",error:"영화 정보 제공처에 연결할 수 없어 시연 목록을 보여드립니다.",page:1,totalPages:1};
+  }
+}
+export class MovieTemporarilyUnavailableError extends Error {
+  constructor(){super("MOVIE_TEMPORARILY_UNAVAILABLE");}
+}
+export async function getMovie(id:string,options:{throwOnUnavailable?:boolean}={}):Promise<Movie|null>{
+  if(!id.startsWith("tmdb-"))return demoMovie(id);
+  const number=Number(id.slice(5));if(!Number.isInteger(number)||number<1||!tmdbReady())return null;
+  try{
+    if(!await withinPublicLimit("movie-detail",240,2400)){
+      const cached=await cachedMovie(id,true);
+      if(cached)return cached;
+      if(options.throwOnUnavailable)throw new MovieTemporarilyUnavailableError();
+      return null;
+    }
+    const data=await tmdb<TmdbDetail>("/movie/"+number,{append_to_response:"release_dates"});
+    return data.adult?null:fromTmdb(data,data);
+  }catch(error){
+    if(error instanceof MovieTemporarilyUnavailableError)throw error;
+    if(error instanceof Error&&error.message==="TMDB_HTTP_404")return null;
+    try{const cached=await cachedMovie(id,true);if(cached)return cached;}catch{}
+    if(options.throwOnUnavailable)throw new MovieTemporarilyUnavailableError();
+    return null;
+  }
+}
+export async function fetchTmdbSyncBatch():Promise<Movie[]>{
+  if(!tmdbReady())throw new Error("TMDB_NOT_CONFIGURED");
+  const pages=await Promise.all([1,2,3].map(page=>tmdb<{results:TmdbSummary[]}>("/discover/movie",{region:"KR",include_adult:"false",sort_by:"popularity.desc",page:String(page)})));
+  const nowPlaying=await tmdb<{results:TmdbSummary[]}>("/movie/now_playing",{region:"KR",page:"1"});
+  const all=[...nowPlaying.results,...pages.flatMap(page=>page.results)];
+  return [...new Map(all.filter(movie=>movie.adult!==true).map(movie=>[movie.id,fromTmdb(movie)])).values()];
+}
+export type BoxOfficeEntry={rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};
+export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOfficeEntry[];date:string;error?:string}>{
+  const now=new Date();const kst=new Date(now.getTime()+9*3600000);kst.setUTCDate(kst.getUTCDate()-1);
+  const yesterday=kst.toISOString().slice(0,10).replaceAll("-","");
+  const normalized=(requestedDate??"").replaceAll("-","");
+  const parsed=/^\d{8}$/.test(normalized)?new Date(Date.UTC(Number(normalized.slice(0,4)),Number(normalized.slice(4,6))-1,Number(normalized.slice(6,8)))):null;
+  const valid=parsed?.toISOString().slice(0,10).replaceAll("-","")===normalized;
+  const date=valid&&normalized<yesterday?normalized:yesterday;
+  if(!kobisReady())return {entries:[],date,error:"KOBIS API 키가 연결되지 않았습니다."};
+  try{
+    if(!await withinPublicLimit("box-office",60,600))return {entries:[],date,error:"박스오피스 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요."};
+    if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {entries:[],date,error:"박스오피스 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
+    const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json");
+    url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("targetDt",date);
+    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
+    if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
+    const data=await response.json() as {boxOfficeResult?:{dailyBoxOfficeList?:{rank:string;movieNm:string;audiCnt:string;audiAcc:string;openDt:string}[]};faultInfo?:{errorCode:string;message:string}};
+    if(data.faultInfo||!Array.isArray(data.boxOfficeResult?.dailyBoxOfficeList))throw new Error("KOBIS_INVALID_RESPONSE");
+    return {date,entries:data.boxOfficeResult.dailyBoxOfficeList.map(row=>({rank:Number(row.rank),title:row.movieNm,date,audienceToday:Number(row.audiCnt),audienceTotal:Number(row.audiAcc),releaseDate:row.openDt}))};
+  }catch{return {entries:[],date,error:"공식 박스오피스를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
+}

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: cineindex-web
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci && npm run db:migrate && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/live
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: TMDB_ACCESS_TOKEN
+        sync: false
+      - key: KOBIS_API_KEY
+        sync: false
+      - key: SYNC_SECRET
+        sync: false
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
