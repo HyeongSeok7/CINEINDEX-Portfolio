@@ -1,0 +1,35 @@
+.favoriteControl {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.favoriteControl > button {
+  flex: none;
+}
+
+.favoriteControl > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.myListLink {
+  color: #e8ac63;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.formIntro {
+  color: #b9bdc4;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .favoriteControl > button {
+    width: 100%;
+  }
+}

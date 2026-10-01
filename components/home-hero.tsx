@@ -7,7 +7,7 @@ import type { Movie } from "@/lib/catalog";
 
 export type FeaturedMovie = Movie & { image: string };
 
-export function HomeHero({ movies }: { movies: FeaturedMovie[] }) {
+export function HomeHero({ movies, label }: { movies: FeaturedMovie[]; label: string }) {
   const [index, setIndex] = useState(0);
   const currentIndex = Math.min(index, movies.length - 1);
   const slide = movies[currentIndex];
@@ -30,7 +30,7 @@ export function HomeHero({ movies }: { movies: FeaturedMovie[] }) {
       <img className="visual-poster" src={slide.image} alt="" key={slide.id} />
       <div className="visual-gradient" />
       <div className="visual-label" aria-live="polite" aria-atomic="true">
-        <span>DISCOVER A FILM · {slide.year || "연도 미상"}</span>
+        <span>{label} · {slide.year || "연도 미상"}</span>
         <strong>{slide.title}</strong>
         <p>{slide.genres.slice(0, 2).join(" · ")}{slide.country && slide.country !== "국가 미확인" ? ` · ${slide.country}` : ""}</p>
         <Link href={`/movie/${slide.id}`} className="visual-detail-link">
@@ -38,7 +38,7 @@ export function HomeHero({ movies }: { movies: FeaturedMovie[] }) {
         </Link>
       </div>
       {hasSlides && (
-        <div className="visual-controls" aria-label="추천 영화 탐색">
+        <div className="visual-controls" aria-label="영화 미리보기 탐색">
           <span className="visual-index" aria-label={`${currentIndex + 1}번째, 전체 ${movies.length}편`}>
             {String(currentIndex + 1).padStart(2, "0")} / {String(movies.length).padStart(2, "0")}
           </span>

@@ -17,17 +17,20 @@ export default async function MyPage(){
   const relevantIds=[...new Set([...favoriteIds,...reviews.map(review=>review.movieId)])].slice(0,50);
   const relevant=(await Promise.all(relevantIds.map(id=>getMovie(id)))).filter((m):m is Movie=>Boolean(m));
   const catalog=await searchCatalog({});
-  const preferredGenres=[...new Set(relevant.flatMap(movie=>movie.genres))].slice(0,2);
+  const likedIds=new Set([...favoriteIds,...reviews.filter(review=>review.rating>=7).map(review=>review.movieId)]);
+  const genreCounts=new Map<string,number>();
+  for(const movie of relevant.filter(item=>likedIds.has(item.id)))for(const genre of movie.genres)genreCounts.set(genre,(genreCounts.get(genre)??0)+1);
+  const preferredGenres=[...genreCounts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ko")).slice(0,2).map(([genre])=>genre);
   const related=await Promise.all(preferredGenres.map(genre=>searchCatalog({genre})));
   const combined=[...new Map([...relevant,...catalog.movies,...related.flatMap(result=>result.movies)].map(movie=>[movie.id,movie])).values()];
   const seen=new Set([...favoriteIds,...reviews.map(review=>review.movieId)]);
-  const personalized=rankMovies(combined,stats,favoriteIds,reviews,true).filter(item=>!seen.has(item.movie.id)).slice(0,6);
+  const personalized=preferredGenres.length?rankMovies(combined,stats,favoriteIds,reviews,true).filter(item=>!seen.has(item.movie.id)).slice(0,6):[];
   return <main className="site-shell"><SiteHeader active="me"/><div className="content-wrap inner-content">
-    <div className="page-heading account-head"><div><p className="section-kicker">MY CINEINDEX</p><h1>마이 리스트</h1><p>{user.displayName}님의 영화 기록</p></div><LogoutButton/></div>
+    <div className="page-heading account-head"><div><p className="section-kicker">MY CINEINDEX</p><h1>내 취향</h1><p>{user.displayName}님이 저장하고 평가한 영화를 바탕으로 추천을 보여드립니다.</p></div><LogoutButton/></div>
     {error?<div className="inline-alert" role="alert">내 기록을 불러오지 못했습니다. 새로고침해 주세요.</div>:null}
     <div className="account-stats"><div><strong>{favoriteIds.length}</strong><span>저장한 영화</span></div><div><strong>{reviews.length}</strong><span>남긴 평점</span></div>{admin?<Link href="/admin">관리자 화면</Link>:null}</div>
     <div className="section-head"><div><p className="section-kicker">FOR YOU</p><h2>나를 위한 추천</h2></div></div>
-    {favoriteIds.length||reviews.length?<><p className="section-desc">좋아한 영화의 장르, 사이트 평가, TMDB의 보정 평점을 기준으로 정렬합니다. 취향 일치 이유를 각 영화에 표시합니다.</p><div className="recommend-grid">{personalized.map((item,index)=><Link className="recommend-row" key={item.movie.id} href={"/movie/"+item.movie.id}><span>{String(index+1).padStart(2,"0")}</span><div><strong>{item.movie.title}</strong><small>{item.movie.year} · {item.movie.genres.join(" · ")}</small><em>{item.reason}</em></div></Link>)}</div></>:<div className="empty-panel"><h2>취향을 알아가는 중입니다</h2><p>영화를 저장하거나 평점을 남기면 장르 취향을 반영한 순위가 이곳에 나타납니다.</p><Link href="/search" className="solid-button">영화 찾아보기</Link></div>}
+    {personalized.length?<><p className="section-desc">좋아한 영화의 주요 장르({preferredGenres.join(" · ")})와 사이트 평가, TMDB 보정 평점을 반영했습니다. 각 영화에 추천 이유를 표시합니다.</p><div className="recommend-grid">{personalized.map((item,index)=><Link className="recommend-row" key={item.movie.id} href={"/movie/"+item.movie.id}><span>{String(index+1).padStart(2,"0")}</span><div><strong>{item.movie.title}</strong><small>{item.movie.year} · {item.movie.genres.join(" · ")}</small><em>{item.reason}</em></div></Link>)}</div></>:<div className="empty-panel"><h2>{preferredGenres.length?"추천할 영화를 찾지 못했습니다":likedIds.size?"저장한 영화 정보를 불러올 수 없습니다":"좋아하는 영화를 알려주세요"}</h2><p>{preferredGenres.length?"현재 목록에 조건에 맞는 다른 영화가 없습니다. 영화 찾기에서 더 많은 작품을 살펴보세요.":likedIds.size?"영화 정보 제공처가 회복되면 내 취향 추천을 다시 확인해 주세요.":"영화를 찜하거나 3.5점 이상으로 평가하면 선호 장르를 바탕으로 추천합니다."}</p><Link href="/search" className="solid-button">영화 찾아보기</Link></div>}
     <div className="section-head"><div><p className="section-kicker">SAVED MOVIES</p><h2>보관함 <span>{favoriteIds.length}</span></h2></div></div>
     {relevant.filter(movie=>favoriteIds.includes(movie.id)).length?<div className="film-grid">{relevant.filter(movie=>favoriteIds.includes(movie.id)).map((movie,index)=><MovieCard key={movie.id} movie={movie} index={index}/>)}</div>:<div className="empty-panel"><p>저장한 영화가 없습니다.</p></div>}
     <div className="section-head"><div><p className="section-kicker">MY RATINGS</p><h2>내가 평가한 영화 <span>{reviews.length}</span></h2></div></div>

@@ -1,0 +1,156 @@
+.ratingHelp {
+  color: #aeb1b8;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: -15px 0 20px;
+}
+
+.actions {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actionHelp {
+  color: #b9bdc4;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0 0;
+}
+
+.ratingSection {
+  scroll-margin-top: 24px;
+}
+
+.reviewLimit {
+  color: #aeb1b8;
+  font-size: 13px;
+  margin-top: 16px;
+}
+
+.relatedSection {
+  border-top: 1px solid #333741;
+  margin-top: 48px;
+  padding-bottom: 64px;
+}
+
+.relatedIntro {
+  color: #adb1b9;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: -4px 0 18px;
+}
+
+.relatedGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.relatedCard {
+  align-items: center;
+  background: #151922;
+  border: 1px solid #383d46;
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.relatedCard:hover,
+.relatedCard:focus-visible {
+  background: #1c222d;
+  border-color: #e8ac63;
+}
+
+.relatedCard > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.relatedCard strong,
+.relatedCard small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relatedCard strong {
+  font-size: 15px;
+}
+
+.relatedCard small {
+  color: #aeb1b8;
+  font-size: 12px;
+  margin-top: 7px;
+}
+
+.relatedCard > svg {
+  color: #e8ac63;
+  flex: none;
+}
+
+.relatedPoster {
+  align-items: center;
+  background: linear-gradient(145deg, #5a4b40, #151a23);
+  border: 1px solid #45444a;
+  display: flex;
+  flex: none;
+  height: 92px;
+  justify-content: center;
+  overflow: hidden;
+  width: 62px;
+}
+
+.relatedPoster img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.relatedPoster span {
+  display: -webkit-box;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow: hidden;
+  padding: 6px;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (max-width: 900px) {
+  .relatedGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .actions > * {
+    width: 100%;
+  }
+
+  .actions :global(.solid-button),
+  .actions :global(.outline-button) {
+    width: 100%;
+  }
+
+  .relatedSection :global(.section-head) {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .ratingCards {
+    flex-direction: column;
+  }
+
+  .ratingCards > div {
+    min-width: 0;
+  }
+}

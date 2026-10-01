@@ -1,0 +1,168 @@
+.form {
+  margin-bottom: 16px;
+}
+
+.searchLabel {
+  display: block;
+  margin-bottom: 8px;
+  color: #e6e3de;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.searchRow {
+  display: flex;
+  gap: 10px;
+}
+
+.searchRow > button {
+  min-height: 50px;
+  white-space: nowrap;
+}
+
+.searchInput {
+  min-width: 0;
+  flex: 1;
+  border-radius: 6px;
+}
+
+.searchInput input {
+  min-width: 0;
+  height: 48px;
+}
+
+.searchInput:focus-within {
+  border-color: #e8ac63;
+  box-shadow: 0 0 0 2px #e8ac6333;
+}
+
+.advanced {
+  border-top: 1px solid #30343d;
+  margin-top: 18px;
+  padding-top: 15px;
+}
+
+.advanced summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #e7b880;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced summary::after {
+  content: "⌄";
+  display: inline-block;
+  margin-left: 3px;
+  transform: translateY(-2px);
+}
+
+.advanced[open] summary::after {
+  transform: rotate(180deg) translateY(-2px);
+}
+
+.advanced summary span {
+  color: #9298a2;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.advanced summary:focus-visible,
+.clearLink:focus-visible,
+.startHere a:focus-visible,
+.filterChip:focus-visible {
+  outline: 2px solid #e8ac63;
+  outline-offset: 3px;
+}
+
+.advancedFields {
+  margin-top: 17px;
+}
+
+.filterNote {
+  margin: 10px 0 0;
+  color: #aeb2bc;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.clearLink {
+  display: inline-block;
+  margin-top: 15px;
+  color: #b8bec7;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clearLink:hover {
+  color: #e8ac63;
+}
+
+.startHere,
+.activeFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 22px;
+}
+
+.startHere > span,
+.activeFilters > span {
+  margin-right: 6px;
+  color: #aeb2bc;
+  font-size: 13px;
+}
+
+.startHere a,
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border: 1px solid #444a55;
+  border-radius: 100px;
+  padding: 6px 12px;
+  color: #e0e0df;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.startHere a:hover,
+.filterChip:hover {
+  border-color: #e8ac63;
+  color: #f2bd80;
+}
+
+.filterChip span {
+  font-size: 18px;
+  line-height: 10px;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 460px) {
+  .searchRow {
+    flex-direction: column;
+  }
+
+  .form .advancedFields {
+    grid-template-columns: 1fr;
+  }
+
+  .advanced summary span {
+    display: none;
+  }
+}

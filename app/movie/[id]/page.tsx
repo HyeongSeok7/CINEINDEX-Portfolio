@@ -1,46 +1,103 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
-import { getMovie, MovieTemporarilyUnavailableError } from "@/lib/providers";
+import { getMovie, MovieTemporarilyUnavailableError, searchCatalog } from "@/lib/providers";
+import { demoMovies, genres, type Movie } from "@/lib/catalog";
 import { isFavorite, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
+import styles from "./movie-detail.module.css";
 
-export const dynamic="force-dynamic";
-export default async function MoviePage({params}:{params:Promise<{id:string}>}){
-  const {id}=await params;
-  let movie:Awaited<ReturnType<typeof getMovie>>;
-  try{movie=await getMovie(id,{throwOnUnavailable:true});}
-  catch(error){
-    if(!(error instanceof MovieTemporarilyUnavailableError))throw error;
-    return <main className="site-shell"><SiteHeader active="movie"/><div className="content-wrap inner-content"><div className="empty-panel" role="status"><h1>영화 정보를 잠시 불러올 수 없습니다</h1><p>요청이 많거나 영화 정보 제공처에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.</p><Link href="/search" className="outline-button">영화 찾기로 돌아가기</Link></div></div></main>;
-  }
-  if(!movie)notFound();
-  const user=await getCurrentUser();
-  let reviews:Review[]=[];let favorite=false;let own:Review|null=null;let score:null|{count:number;average:number}=null;let dataError=false;
-  try{
-    const [list,stats,fav,mine]=await Promise.all([movieReviews(id),reviewStats(),user?isFavorite(user.userId,id):false,user?userReview(user.userId,id):null]);
-    reviews=list;favorite=fav;own=mine;score=stats.get(id)??null;
-  }catch(error){console.error("movie-data",error);dataError=true;}
-  return <main className="site-shell"><SiteHeader active="movie"/><div className="content-wrap inner-content">
-    <Link href="/search" className="back-link"><ArrowLeft size={16}/> 영화 찾기로</Link>
-    {dataError?<div className="inline-alert" role="alert">평점과 보관함 정보를 잠시 불러올 수 없습니다. 다시 시도해 주세요.</div>:null}
-    <div className="detail-grid">
-      <div className="detail-art">{movie.image?<img src={movie.image} alt={movie.title+" 포스터"}/>:<div className="detail-placeholder"><span>CINEINDEX</span><strong>{movie.originalTitle}</strong></div>}</div>
-      <div className="detail-main"><p className="section-kicker">{movie.source==="demo"?"DEMO CATALOG":"TMDB MOVIE"}</p><h1>{movie.title}</h1><p className="original-title">{movie.originalTitle}</p>
-        <div className="detail-tags"><span>{movie.year||"연도 미상"}</span><span>{movie.country}</span>{movie.kind==="애니메이션"?<span>애니메이션</span>:null}<span>{movie.age||"관람등급 미확인"}</span></div>
-        <p className="detail-genres">{movie.genres.join(" · ")||"장르 정보 없음"}</p>
-        <p className="detail-overview">{movie.overview}</p>
-        <div className="rating-cards"><div><span>사이트 평점</span><strong>{score?(score.average/2).toFixed(1):"—"} <small>/ 5</small></strong><small>{score?score.count+"명 평가":"첫 평가를 남겨주세요"}</small></div><div><span>외부 평점 {movie.source==="tmdb"?"· TMDB":""}</span><strong>{movie.externalRating?.toFixed(1)??"—"} <small>/ 10</small></strong><small>{movie.externalVotes?movie.externalVotes.toLocaleString("ko-KR")+"명 투표":"제공된 평점 없음"}</small></div></div>
-        <div className="detail-actions"><FavoriteButton movieId={id} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath("/movie/"+id)}/></div>
-        {movie.source==="demo"?<p className="detail-source">시연용 영화 정보입니다. 외부 평점·관람등급은 임의로 채우지 않았습니다.</p>:<p className="detail-source">영화 정보와 외부 평점: TMDB. TMDB API를 사용하지만 TMDB의 보증·인증을 받은 서비스는 아닙니다.</p>}
-      </div>
-    </div>
-    <div className="review-layout"><section><div className="section-head"><div><p className="section-kicker">YOUR TAKE</p><h2>내 평점 남기기</h2></div>{own?<DeleteOwnReviewButton id={own.id}/>:null}</div><ReviewForm movieId={id} signedIn={Boolean(user)} signInPath={signInPath("/movie/"+id)} initialRating={own?.rating} initialBody={own?.body}/></section>
-    <section><div className="section-head"><div><p className="section-kicker">COMMUNITY</p><h2>관객 리뷰 <span>{reviews.length}</span></h2></div></div>{reviews.length?<div className="review-list">{reviews.map(review=><article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor"/> {(review.rating/2).toFixed(1)}</span></div>{review.body?<p>{review.body}</p>:<p className="muted-text">평점만 남겼습니다.</p>}<small>{new Date(review.createdAt*1000).toLocaleDateString("ko-KR")}</small></article>)}</div>:<div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}</section></div>
-  </div></main>;
+export const dynamic = "force-dynamic";
+
+async function moviesInSameGenre(movie: Movie): Promise<Movie[]> {
+  const genre = movie.genres.find(item => genres.includes(item)) ?? movie.genres[0];
+  if (!genre) return [];
+  const result = movie.source === "tmdb" ? await searchCatalog({ genre }) : null;
+  const candidates = movie.source === "demo" ? demoMovies : result?.source === "tmdb" ? result.movies : [];
+  return candidates
+    .filter(candidate => candidate.id !== movie.id && candidate.genres.some(item => movie.genres.includes(item)))
+    .sort((a, b) => b.genres.filter(item => movie.genres.includes(item)).length - a.genres.filter(item => movie.genres.includes(item)).length)
+    .slice(0, 3);
 }
 
+export default async function MoviePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  let movie: Awaited<ReturnType<typeof getMovie>>;
+  try {
+    movie = await getMovie(id, { throwOnUnavailable: true });
+  } catch (error) {
+    if (!(error instanceof MovieTemporarilyUnavailableError)) throw error;
+    return <main className="site-shell"><SiteHeader active="movie" /><div className="content-wrap inner-content"><div className="empty-panel" role="status"><h1>영화 정보를 잠시 불러올 수 없습니다</h1><p>요청이 많거나 영화 정보 제공처에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.</p><Link href="/search" className="outline-button">영화 찾기로 돌아가기</Link></div></div></main>;
+  }
+  if (!movie) notFound();
 
+  const moviePath = "/movie/" + encodeURIComponent(id);
+  const browseGenre = movie.genres.find(item => genres.includes(item));
+  const hasExternalScore = movie.source === "tmdb" && (movie.externalVotes ?? 0) > 0 && typeof movie.externalRating === "number";
+  const ratingSignInPath = signInPath(moviePath + "#my-rating");
+  const [user, related] = await Promise.all([getCurrentUser(), moviesInSameGenre(movie)]);
+  let reviews: Review[] = [];
+  let favorite = false;
+  let own: Review | null = null;
+  let score: null | { count: number; average: number } = null;
+  let dataError = false;
+  try {
+    const [list, stats, fav, mine] = await Promise.all([
+      movieReviews(id),
+      reviewStats(),
+      user ? isFavorite(user.userId, id) : false,
+      user ? userReview(user.userId, id) : null,
+    ]);
+    reviews = list;
+    favorite = fav;
+    own = mine;
+    score = stats.get(id) ?? null;
+  } catch (error) {
+    console.error("movie-data", error);
+    dataError = true;
+  }
+
+  return <main className="site-shell"><SiteHeader active="movie" /><div className="content-wrap inner-content">
+    <Link href="/search" className="back-link"><ArrowLeft size={16} /> 영화 찾기로</Link>
+    {dataError ? <div className="inline-alert" role="alert">사이트 평점과 내 기록을 잠시 불러올 수 없습니다. <Link href={moviePath}>다시 시도</Link></div> : null}
+    <div className="detail-grid">
+      <div className="detail-art">{movie.image ? <img src={movie.image} alt={movie.title + " 포스터"} /> : <div className="detail-placeholder"><span>CINEINDEX</span><strong>{movie.originalTitle}</strong></div>}</div>
+      <div className="detail-main">
+        <p className="section-kicker">{movie.source === "demo" ? "시연용 영화 정보" : "TMDB 영화 정보"}</p>
+        <h1>{movie.title}</h1>
+        {movie.originalTitle !== movie.title ? <p className="original-title">{movie.originalTitle}</p> : null}
+        <div className="detail-tags"><span>{movie.year || "연도 미상"}</span><span>{movie.country}</span>{movie.kind === "애니메이션" ? <span>애니메이션</span> : null}<span>{movie.age || "관람등급 미확인"}</span></div>
+        <p className="detail-genres">{movie.genres.join(" · ") || "장르 정보 없음"}</p>
+        <p className="detail-overview">{movie.overview}</p>
+        <div className={"rating-cards " + styles.ratingCards} aria-label="영화 평점">
+          <div><span>이 사이트 이용자 평점</span><strong>{score ? (score.average / 2).toFixed(1) : "—"} <small>/ 5</small></strong><small>{dataError ? "평점을 불러올 수 없음" : score ? score.count + "명 평가 · 이곳에 남긴 점수" : "아직 평가 없음"}</small></div>
+          <div><span>TMDB 이용자 평점</span><strong>{hasExternalScore ? movie.externalRating?.toFixed(1) : "—"} <small>/ 10</small></strong><small>{hasExternalScore ? movie.externalVotes?.toLocaleString("ko-KR") + "명 투표 · 외부 제공 점수" : "제공된 평점 없음"}</small></div>
+        </div>
+        <p className={styles.ratingHelp}>두 평점은 평가한 사람과 점수 기준이 달라 따로 표시합니다.</p>
+        {!dataError ? <div className={styles.actions}>
+          <FavoriteButton key={id + ":" + favorite} movieId={id} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} />
+          <Link href={user ? "#my-rating" : ratingSignInPath} className="solid-button">{own ? "내 평점 수정하기" : user ? "내 평점 남기기" : "로그인하고 평가하기"}</Link>
+        </div> : null}
+        {!dataError ? <p className={styles.actionHelp}>저장한 영화는 마이 리스트에 모입니다. 평점은 이용자 순위에, 저장하거나 높게 평가한 영화는 내 추천에 반영됩니다.</p> : null}
+        {movie.source === "demo" ? <p className="detail-source">시연용 영화 정보입니다. 외부 평점·관람등급은 임의로 채우지 않았습니다.</p> : <p className="detail-source">영화 정보와 외부 평점: TMDB. TMDB API를 사용하지만 TMDB의 보증·인증을 받은 서비스는 아닙니다.</p>}
+      </div>
+    </div>
+    <div className="review-layout">
+      <section id="my-rating" className={styles.ratingSection}>
+        <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own ? "내 평점 수정하기" : "내 평점 남기기"}</h2></div>{own && !dataError ? <DeleteOwnReviewButton id={own.id} /> : null}</div>
+        {dataError ? <div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath + "#my-rating"} className="outline-button">다시 시도</Link></div> : <ReviewForm key={own?.id ?? "new"} movieId={id} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body} />}
+      </section>
+      <section>
+        <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2>관객 리뷰 <span>{dataError ? "—" : score?.count ?? reviews.length}</span></h2></div></div>
+        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div>{review.body ? <p>{review.body}</p> : <p className="muted-text">평점만 남겼습니다.</p>}<small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
+      </section>
+    </div>
+    <section className={styles.relatedSection} aria-labelledby="related-heading">
+      <div className="section-head"><div><p className="section-kicker">다음 영화 찾기</p><h2 id="related-heading">같은 장르에서 더 보기</h2></div>{browseGenre ? <Link className="section-link" href={"/search?genre=" + encodeURIComponent(browseGenre)}>{browseGenre} 영화 모두 보기 <ArrowRight size={15} /></Link> : <Link className="section-link" href="/search">영화 더 보기 <ArrowRight size={15} /></Link>}</div>
+      {related.length ? <><p className={styles.relatedIntro}>이 영화와 장르가 겹치는 작품입니다.</p><div className={styles.relatedGrid}>{related.map(candidate => <Link href={"/movie/" + encodeURIComponent(candidate.id)} className={styles.relatedCard} key={candidate.id}><div className={styles.relatedPoster}>{candidate.image ? <img src={candidate.image} alt="" loading="lazy" /> : <span aria-hidden="true">{candidate.title}</span>}</div><div><strong>{candidate.title}</strong><small>{candidate.year || "연도 미상"} · {candidate.genres.filter(item => movie.genres.includes(item)).slice(0, 2).join(" · ")}</small></div><ArrowRight size={16} aria-hidden="true" /></Link>)}</div></> : <p className={styles.relatedIntro}>다른 영화를 찾고 싶다면 장르별 영화 목록을 둘러보세요.</p>}
+    </section>
+  </div></main>;
+}
