@@ -3,6 +3,7 @@ import { Search, Sparkles, Ticket, ArrowUpRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { MovieCard } from "@/components/movie-card";
+import { HomeHero, type FeaturedMovie } from "@/components/home-hero";
 import { searchCatalog } from "@/lib/providers";
 
 export const dynamic="force-dynamic";
@@ -25,7 +26,7 @@ export default async function Home() {
             </form>
             <div className="quick-tags"><span>빠른 탐색</span><Link href="/search?genre=드라마">드라마</Link><Link href="/search?genre=스릴러">스릴러</Link><Link href="/search?country=한국">한국 영화</Link></div>
           </div>
-          <div className="intro-visual"><div className="visual-gradient" /><div className="visual-label"><span>THE CINEMA EDITION</span><strong>영화의 다음 장면을<br />찾는 시간</strong></div><div className="visual-index">01 / 04</div></div>
+          <HomeHero movies={result.movies.filter((movie): movie is FeaturedMovie => Boolean(movie.image)).slice(0, 4)} />
         </section>
 
         <section className="section-head"><div><p className="section-kicker">EXPLORE THE CATALOG</p><h2>영화 둘러보기 <span>{result.source==="demo"?"시연 목록":"TMDB 제공"}</span></h2></div><Link href="/search" className="section-link">전체 보기 <ArrowUpRight size={17}/></Link></section>

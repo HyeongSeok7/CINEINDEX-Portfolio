@@ -100,24 +100,75 @@ export async function fetchTmdbSyncBatch():Promise<Movie[]>{
   const all=[...nowPlaying.results,...pages.flatMap(page=>page.results)];
   return [...new Map(all.filter(movie=>movie.adult!==true).map(movie=>[movie.id,fromTmdb(movie)])).values()];
 }
-export type BoxOfficeEntry={rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};
-export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOfficeEntry[];date:string;error?:string}>{
-  const now=new Date();const kst=new Date(now.getTime()+9*3600000);kst.setUTCDate(kst.getUTCDate()-1);
-  const yesterday=kst.toISOString().slice(0,10).replaceAll("-","");
-  const normalized=(requestedDate??"").replaceAll("-","");
-  const parsed=/^\d{8}$/.test(normalized)?new Date(Date.UTC(Number(normalized.slice(0,4)),Number(normalized.slice(4,6))-1,Number(normalized.slice(6,8)))):null;
-  const valid=parsed?.toISOString().slice(0,10).replaceAll("-","")===normalized;
-  const date=valid&&normalized<yesterday?normalized:yesterday;
-  if(!kobisReady())return {entries:[],date,error:"KOBIS API 키가 연결되지 않았습니다."};
+export type BoxOfficeEntry={movieCode:string;rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};
+export type KobisMovieDetail={
+  movieCode:string;title:string;englishTitle:string;productionYear:string;releaseDate:string;
+  runtimeMinutes:number|null;type:string;status:string;nations:string[];genres:string[];
+  directors:string[];actors:string[];audienceRating:string|null;distributors:string[];
+};
+
+/** KOBIS daily box office is finalized for past calendar days in Korea. */
+export function latestBoxOfficeDate(now=new Date()):string{
+  const korea=new Date(now.getTime()+9*60*60*1000);
+  korea.setUTCDate(korea.getUTCDate()-1);
+  return korea.toISOString().slice(0,10).replaceAll("-","");
+}
+
+function normalizeBoxOfficeDate(raw:string):string|null{
+  if(!/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(raw))return null;
+  const date=raw.replaceAll("-","");
+  const year=Number(date.slice(0,4));
+  if(year<1900||year>9999)return null;
+  const parsed=new Date(Date.UTC(year,Number(date.slice(4,6))-1,Number(date.slice(6,8))));
+  return parsed.toISOString().slice(0,10).replaceAll("-","")===date?date:null;
+}
+
+export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOfficeEntry[];date:string;latestDate:string;error?:string}>{
+  const latestDate=latestBoxOfficeDate();
+  const normalized=requestedDate===undefined?latestDate:normalizeBoxOfficeDate(requestedDate);
+  if(!normalized)return {entries:[],date:latestDate,latestDate,error:"날짜 형식이 올바르지 않습니다. 달력에서 날짜를 다시 선택해 주세요."};
+  const date=normalized;
+  if(date>latestDate)return {entries:[],date,latestDate,error:"아직 집계되지 않은 날짜입니다. 어제 이전 날짜를 선택해 주세요."};
+  if(!kobisReady())return {entries:[],date,latestDate,error:"KOBIS API 키가 연결되지 않았습니다."};
   try{
-    if(!await withinPublicLimit("box-office",60,600))return {entries:[],date,error:"박스오피스 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요."};
-    if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {entries:[],date,error:"박스오피스 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
+    if(!await withinPublicLimit("box-office",60,600))return {entries:[],date,latestDate,error:"박스오피스 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요."};
+    if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {entries:[],date,latestDate,error:"박스오피스 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
     const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json");
     url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("targetDt",date);
     const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
     if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
-    const data=await response.json() as {boxOfficeResult?:{dailyBoxOfficeList?:{rank:string;movieNm:string;audiCnt:string;audiAcc:string;openDt:string}[]};faultInfo?:{errorCode:string;message:string}};
+    const data=await response.json() as {boxOfficeResult?:{dailyBoxOfficeList?:{rank:string;movieCd:string;movieNm:string;audiCnt:string;audiAcc:string;openDt:string}[]};faultInfo?:{errorCode:string;message:string}};
     if(data.faultInfo||!Array.isArray(data.boxOfficeResult?.dailyBoxOfficeList))throw new Error("KOBIS_INVALID_RESPONSE");
-    return {date,entries:data.boxOfficeResult.dailyBoxOfficeList.map(row=>({rank:Number(row.rank),title:row.movieNm,date,audienceToday:Number(row.audiCnt),audienceTotal:Number(row.audiAcc),releaseDate:row.openDt}))};
-  }catch{return {entries:[],date,error:"공식 박스오피스를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
+    const entries=data.boxOfficeResult.dailyBoxOfficeList.map(row=>({movieCode:row.movieCd,rank:Number(row.rank),title:row.movieNm,date,audienceToday:Number(row.audiCnt),audienceTotal:Number(row.audiAcc),releaseDate:row.openDt}));
+    if(entries.some(row=>!/^\d{8}$/.test(row.movieCode)||!Number.isInteger(row.rank)||!row.title||!Number.isFinite(row.audienceToday)||!Number.isFinite(row.audienceTotal)))throw new Error("KOBIS_INVALID_ROW");
+    return {date,latestDate,entries};
+  }catch{return {entries:[],date,latestDate,error:"공식 박스오피스를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
+}
+
+export async function getKobisMovieDetail(movieCode:string):Promise<{movie:KobisMovieDetail|null;error?:string}>{
+  if(!/^\d{8}$/.test(movieCode))return {movie:null,error:"올바르지 않은 영화 코드입니다."};
+  if(!kobisReady())return {movie:null,error:"KOBIS API 키가 연결되지 않았습니다."};
+  try{
+    if(!await withinPublicLimit("kobis-movie-detail",60,600))return {movie:null,error:"영화 정보 조회 요청이 많습니다. 잠시 후 다시 시도해 주세요."};
+    if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {movie:null,error:"영화 정보 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
+    const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json");
+    url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("movieCd",movieCode);
+    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
+    if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
+    type Person={peopleNm?:string};
+    type MovieInfo={movieCd?:string;movieNm?:string;movieNmEn?:string;prdtYear?:string;openDt?:string;showTm?:string;typeNm?:string;prdtStatNm?:string;nations?:{nationNm?:string}[];genres?:{genreNm?:string}[];directors?:Person[];actors?:Person[];audits?:{watchGradeNm?:string}[];companys?:{companyNm?:string;companyPartNm?:string}[]};
+    const data=await response.json() as {movieInfoResult?:{movieInfo?:MovieInfo};faultInfo?:{errorCode:string;message:string}};
+    const info=data.movieInfoResult?.movieInfo;
+    if(data.faultInfo||!info||info.movieCd!==movieCode||!info.movieNm)return {movie:null,error:"해당 영화의 공식 상세 정보를 찾을 수 없습니다."};
+    const names=(items:(string|undefined)[]|undefined)=>[...new Set((items??[]).map(name=>name?.trim()).filter((name):name is string=>Boolean(name)))];
+    const runtime=Number(info.showTm);
+    return {movie:{
+      movieCode,title:info.movieNm,englishTitle:info.movieNmEn??"",productionYear:info.prdtYear??"",releaseDate:info.openDt??"",
+      runtimeMinutes:Number.isInteger(runtime)&&runtime>0?runtime:null,type:info.typeNm??"",status:info.prdtStatNm??"",
+      nations:names(info.nations?.map(item=>item.nationNm)),genres:names(info.genres?.map(item=>item.genreNm)),
+      directors:names(info.directors?.map(item=>item.peopleNm)),actors:names(info.actors?.slice(0,12).map(item=>item.peopleNm)),
+      audienceRating:names(info.audits?.map(item=>item.watchGradeNm)).join(" · ")||null,
+      distributors:names(info.companys?.filter(item=>item.companyPartNm==="배급사").map(item=>item.companyNm))
+    }};
+  }catch{return {movie:null,error:"공식 영화 정보를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
 }
