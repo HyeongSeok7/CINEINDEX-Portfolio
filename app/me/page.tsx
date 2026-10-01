@@ -24,7 +24,7 @@ export default async function MyPage(){
   const related=await Promise.all(preferredGenres.map(genre=>searchCatalog({genre})));
   const combined=[...new Map([...relevant,...catalog.movies,...related.flatMap(result=>result.movies)].map(movie=>[movie.id,movie])).values()];
   const seen=new Set([...favoriteIds,...reviews.map(review=>review.movieId)]);
-  const personalized=preferredGenres.length?rankMovies(combined,stats,favoriteIds,reviews,true).filter(item=>!seen.has(item.movie.id)).slice(0,6):[];
+  const personalized=preferredGenres.length?rankMovies(combined,stats,favoriteIds,reviews,true).filter(item=>!seen.has(item.movie.id)&&item.movie.genres.some(genre=>genreCounts.has(genre))).slice(0,6):[];
   return <main className="site-shell"><SiteHeader active="me"/><div className="content-wrap inner-content">
     <div className="page-heading account-head"><div><p className="section-kicker">MY CINEINDEX</p><h1>내 취향</h1><p>{user.displayName}님이 저장하고 평가한 영화를 바탕으로 추천을 보여드립니다.</p></div><LogoutButton/></div>
     {error?<div className="inline-alert" role="alert">내 기록을 불러오지 못했습니다. 새로고침해 주세요.</div>:null}
