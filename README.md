@@ -8,7 +8,7 @@ Next.js 16 movie discovery portfolio for Render's Node runtime and PostgreSQL. T
 - Live KOBIS Korean daily box office Top 10, shown separately with its source. The KOBIS response is not persisted or mixed into recommendation scores.
 - Better Auth accounts and database sessions, favorites, site reviews, personalized picks, community and TMDB Top 10 lists, administrator review deletion, moderation reasons, and audit records.
 - PostgreSQL write limits and daily sync lease, provider request limits, custom error views, and health endpoints.
-- Optional verified-email signup and password reset through Resend. Without both email variables, public signup and online reset remain disabled; a CLI-created administrator can still sign in.
+- Optional verified-email signup and password reset through Resend or Brevo's HTTP email API. Without `EMAIL_FROM` and one provider API key, public signup and online reset remain disabled; a CLI-created administrator can still sign in.
 
 ## Default $0 portfolio deployment
 
@@ -39,9 +39,18 @@ npx auth create-admin --email YOUR_EMAIL --name "CINEINDEX Admin" --role admin
 
 Omit `--password`; the CLI prompts for it. The CLI marks this admin's email verified by default. Never pass the password in the command line or commit it. No `ADMIN_EMAIL` auto-promotion exists. If credentials or database access fail, resolve them locally; do not open a public admin-creation endpoint.
 
-### Optional public signup
+### Verified public signup and password reset
 
-Add `RESEND_API_KEY` and `EMAIL_FROM` only after verifying a sending domain in Resend. The sender must use that domain, for example `CINEINDEX <hello@your-domain.example>`. Resend has a [Free transactional-email allowance](https://resend.com/pricing), but obtaining a domain may cost money. Without both variables, public signup and online reset stay closed; CLI-created administrators and previously verified accounts can still sign in. With both variables, new users must verify their email before signing in. Test real delivery, verification and reset end to end before inviting users.
+Choose **one** email provider and set its API key plus `EMAIL_FROM` in the Render web service's **Environment** settings. Keep the other provider's API key unset. Render Free blocks outbound SMTP ports `25`, `465`, and `587`, so this app sends through the provider's HTTPS API; do not configure SMTP credentials. See [Render Free limits](https://render.com/docs/free).
+
+| Provider | Render variables | Sender setup |
+| --- | --- | --- |
+| Resend | `RESEND_API_KEY`, `EMAIL_FROM` | Verify a domain in Resend, then use an address on that domain, such as `CINEINDEX <hello@your-domain.example>`. The shared `resend.dev` sender is for testing and cannot deliver signup emails to arbitrary users. [Resend domain setup](https://resend.com/docs/add-a-domain) and [Free plan](https://resend.com/pricing). |
+| Brevo | `BREVO_API_KEY`, `EMAIL_FROM` | Enable transactional email/API sending in Brevo, add a sender, and confirm the verification code sent to that address. A personal email address can be used as a verified sender, but Brevo may replace its visible From address with a Brevo domain. Test actual delivery, including spam folders. [Brevo sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email), [sender replacement](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders), and [Free plan](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans). |
+
+Store the API key only in Render's server-side environment, never in Git, `.env.example`, a screenshot, or browser code. `EMAIL_FROM` must match the sender authorized by the chosen provider. Save the Render environment changes and wait until the service is live. Without this complete configuration, public signup and online password reset stay closed; CLI-created administrators and previously verified accounts can still sign in. A custom sending domain is recommended for reliable delivery and commercial use.
+
+To check the full flow, register a **new** address you can access at `/sign-up`, open its verification email, follow the link, then sign in at `/sign-in`. Sign out and use `/forgot-password`; open the reset email, set a new password at `/reset-password`, and confirm the new password signs in. Check provider delivery logs and the spam folder if either email does not arrive. Public signup requires email verification before sign-in. Also verify that a new account has ordinary user access and cannot open `/admin`.
 
 ## Local development
 
@@ -67,7 +76,8 @@ npm run dev
 | `SYNC_SECRET` | Render | Secret accepted by the internal sync endpoint. |
 | `CINEINDEX_SYNC_SECRET` | GitHub Actions repository secret | **Same value** as Render's `SYNC_SECRET`. |
 | `CINEINDEX_URL` | GitHub Actions repository variable | Deployed HTTPS site origin. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Render, optional | Both required for public signup and online reset. |
+| `RESEND_API_KEY` or `BREVO_API_KEY` | Render, optional | Set exactly one provider key for verified public signup and online reset. |
+| `EMAIL_FROM` | Render, optional | Required with the chosen provider key; use its authorized sender address. |
 
 ## Paid upgrade and operational limits
 

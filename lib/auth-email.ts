@@ -5,8 +5,36 @@ type AuthEmail = {
   url: string;
 };
 
+type EmailProvider = { kind: "resend" | "brevo"; apiKey: string; from: string };
+
+function parseSender(from: string): { email: string; name: string } {
+  const match = /^(.*?)\s*<([^<>]+)>$/.exec(from);
+  const email = (match ? match[2] : from).trim();
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) {
+    throw new Error("EMAIL_FROM_INVALID");
+  }
+  return { email, name: match?.[1].trim() || "CINEINDEX" };
+}
+
+function emailProvider(): EmailProvider | null {
+  const from = process.env.EMAIL_FROM?.trim();
+  if (!from) return null;
+  // Retain the existing Resend configuration if both provider keys are present.
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) return { kind: "resend", apiKey: resendKey, from };
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  return brevoKey ? { kind: "brevo", apiKey: brevoKey, from } : null;
+}
+
 export function authEmailReady(): boolean {
-  return Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim());
+  const provider = emailProvider();
+  if (!provider) return false;
+  try {
+    parseSender(provider.from);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function publicOrigin(): string {
@@ -23,27 +51,33 @@ function escapeHtml(value: string): string {
 }
 
 export async function sendAuthEmail({ to, subject, action, url }: AuthEmail): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
-  if (!apiKey || !from) throw new Error("EMAIL_NOT_CONFIGURED");
-
+  const provider = emailProvider();
+  if (!provider) throw new Error("EMAIL_NOT_CONFIGURED");
+  const sender = parseSender(provider.from);
   const link = new URL(url);
   if (link.origin !== publicOrigin()) throw new Error("EMAIL_LINK_ORIGIN_MISMATCH");
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      subject,
-      text: `CINEINDEX ${action}을 완료하려면 다음 링크를 열어 주세요.\n\n${link.href}\n\n이 요청을 하지 않았다면 이 메일을 무시하세요.`,
-      html: `<p>CINEINDEX ${escapeHtml(action)}을 완료하려면 아래 링크를 열어 주세요.</p><p><a href="${escapeHtml(link.href)}">${escapeHtml(action)}하기</a></p><p>이 요청을 하지 않았다면 이 메일을 무시하세요.</p>`,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
+  const text = `CINEINDEX ${action}을 완료하려면 다음 링크를 열어 주세요.\n\n${link.href}\n\n이 요청을 하지 않았다면 이 메일을 무시하세요.`;
+  const html = `<p>CINEINDEX ${escapeHtml(action)}을 완료하려면 아래 링크를 열어 주세요.</p><p><a href="${escapeHtml(link.href)}">${escapeHtml(action)}하기</a></p><p>이 요청을 하지 않았다면 이 메일을 무시하세요.</p>`;
+
+  const response = provider.kind === "resend"
+    ? await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from: provider.from, to: [to], subject, text, html }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    : await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": provider.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sender, to: [{ email: to }], subject, htmlContent: html }),
+      signal: AbortSignal.timeout(10_000),
+    });
   if (!response.ok) throw new Error(`EMAIL_DELIVERY_HTTP_${response.status}`);
 }

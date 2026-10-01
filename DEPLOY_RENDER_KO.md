@@ -10,7 +10,7 @@
 - GitHub 저장소와 Render 계정
 - Neon 무료 PostgreSQL 프로젝트
 - 인증용 임의 비밀값 `BETTER_AUTH_SECRET`(32자 이상), 동기화용 별도 비밀값 `SYNC_SECRET`
-- 공개 회원가입을 켤 때만 Resend API 키와 인증된 발신 도메인
+- 공개 회원가입을 켤 때만 Resend 또는 Brevo API 키 하나와 해당 서비스에서 확인된 발신 주소
 
 비밀값, Neon URL, `.env.local`을 Git에 올리거나 브라우저 코드에 넣지 마세요.
 
@@ -62,6 +62,8 @@ npx auth create-admin --email YOUR_EMAIL --name "CINEINDEX Admin" --role admin
 
 암호는 CLI의 프롬프트에 직접 입력합니다. `--password` 인자로 전달하거나 Git에 적지 마세요. 이 CLI는 관리자의 이메일을 기본적으로 인증된 상태로 만듭니다. `ADMIN_EMAIL`만으로 권한이 자동 부여되는 기능은 없습니다. 기존 Sites 계정은 이전되지 않습니다.
 
+PowerShell에서 `npm.ps1` 실행이 차단된다면 실행 정책을 바꾸지 않고 `npm.cmd ci`, `npx.cmd auth create-admin ...`을 사용하세요.
+
 ## 6. 배포 확인
 
 1. `/api/live`는 앱 프로세스가 응답하는지 확인합니다. `/api/health`는 실제 DB에 `SELECT 1`을 실행하며, DB 장애 시 503을 반환합니다. Render의 서비스 상태 검사에는 전자를 사용하고, 후자는 DB 장애를 점검할 때 사용합니다.
@@ -72,9 +74,26 @@ npx auth create-admin --email YOUR_EMAIL --name "CINEINDEX Admin" --role admin
 
 개인 도메인을 연결하면 Render의 `BETTER_AUTH_URL`을 새 HTTPS 주소로 설정하고 TMDB 애플리케이션 URL도 수정합니다. 로그인 쿠키, 허용 출처, 인증 메일의 링크를 다시 검사하세요.
 
-## 공개 회원가입과 유료 전환
+## 7. 일반 사용자 회원가입 열기
 
-Resend에서 발신 도메인을 인증한 뒤 웹 서비스에 `RESEND_API_KEY`와 `EMAIL_FROM`을 함께 설정하면 이메일 인증을 요구하는 공개 회원가입과 비밀번호 재설정을 사용할 수 있습니다. [Resend 무료 플랜](https://resend.com/pricing)은 발송량 제한이 있고, 도메인을 새로 구매하면 별도 비용이 듭니다. 두 변수가 없으면 공개 회원가입과 온라인 재설정은 닫혀 있으며 CLI로 만든 관리자와 기존에 인증된 계정은 계속 로그인할 수 있습니다. 실제 메일 발송·인증·재설정은 공개 전에 끝까지 시험해야 합니다.
+먼저 이메일 발송 서비스를 **하나만** 선택합니다. Render 무료 웹 서비스는 SMTP 포트 `25`, `465`, `587` 발신이 차단되므로, 이 앱은 발송 서비스의 **HTTPS API**를 사용합니다. [Render 무료 서비스 제한](https://render.com/docs/free)을 참고하세요.
+
+| 선택 | 먼저 할 일 | Render의 Environment에 입력할 값 |
+| --- | --- | --- |
+| **Resend** | 본인이 관리하는 도메인을 [Resend에서 인증](https://resend.com/docs/add-a-domain)하고, 그 도메인의 발신 주소를 준비합니다. `resend.dev` 주소는 본인에게 시험 메일을 보내는 용도이며 일반 회원에게는 발송할 수 없습니다. | `RESEND_API_KEY`, `EMAIL_FROM`(예: `CINEINDEX <hello@your-domain.example>`) |
+| **Brevo** | [Brevo에서 발신 주소를 추가](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email)하고 주소로 온 인증 코드를 입력합니다. 트랜잭션 메일/API 발송도 활성화합니다. 개인 이메일 주소로 시작할 수 있지만 Brevo가 발신 주소를 자체 도메인으로 바꿀 수 있으므로 실제 수신 여부를 시험합니다. | `BREVO_API_KEY`, `EMAIL_FROM`(Brevo에서 확인한 발신 주소) |
+
+Render 대시보드에서 `cineindex-web` → **Environment**로 이동해 선택한 API 키와 `EMAIL_FROM`을 서버 환경변수로 저장합니다. **다른 서비스의 API 키는 설정하지 마세요.** 설정 후 서비스가 Live가 될 때까지 기다립니다. API 키를 `.env.example`, GitHub 코드, 브라우저 코드나 화면 캡처에 넣지 마세요. [Brevo 무료 플랜](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)과 [Resend 무료 플랜](https://resend.com/pricing)은 각각 발송량 제한이 있습니다. 상용 운영과 안정적인 수신을 위해서는 본인 도메인을 사용하는 편이 좋습니다. Brevo도 개인 이메일 발신 주소의 [자동 교체는 임시 대책](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders)이라고 안내합니다.
+
+설정이 완전하지 않으면 공개 회원가입과 온라인 비밀번호 재설정은 닫혀 있습니다. 기존 관리자는 계속 로그인할 수 있습니다. 설정을 마친 뒤 아래 순서로 **새 이메일 주소**를 사용해 실제로 시험하세요.
+
+1. `/sign-up`에서 일반 사용자로 가입합니다.
+2. 도착한 **이메일 인증 링크**를 누른 뒤 `/sign-in`에서 로그인합니다. 인증 전에는 로그인할 수 없어야 합니다.
+3. 새 계정으로 즐겨찾기·리뷰를 시험하고 `/admin`에 들어갈 수 없는지 확인합니다.
+4. 로그아웃한 뒤 `/forgot-password`에서 재설정 메일을 요청합니다. 메일의 링크로 `/reset-password`를 열어 새 비밀번호를 정하고 다시 로그인합니다.
+5. 메일이 보이지 않으면 스팸함과 발송 서비스의 전송 로그를 확인합니다. 두 종류의 메일이 실제로 도착하고 링크가 정상 작동한 뒤 회원가입을 안내하세요.
+
+## 유료 전환
 
 상시 가동이 필요해지면 별도 예시인 `render.paid.yaml`과 [Render 요금표](https://render.com/pricing)를 검토하세요. 유료 Blueprint와 무료 Blueprint를 동시에 새로 만들면 DB와 비밀값이 분리될 수 있으므로, 전환 시 데이터 이전·동일한 인증 비밀값 유지·서비스 변경 순서를 계획해야 합니다.
 
