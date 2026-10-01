@@ -587,7 +587,7 @@ button,input {
     bottom:0;
     left:0;
     right:0;
-    height:60px;
+    height:calc(60px + env(safe-area-inset-bottom));
     background:#11151d;
     border-top:1px solid #31353d;
     padding-bottom:env(safe-area-inset-bottom)
@@ -604,7 +604,7 @@ button,input {
     text-align:center
   }
   .content-wrap {
-    padding:0 18px 84px
+    padding:0 18px calc(84px + env(safe-area-inset-bottom))
   }
   .intro-copy h1 {
     font-size:40px
@@ -1533,7 +1533,7 @@ button,input {
 }
 @media(max-width:700px) {
   .site-footer {
-    padding:28px 18px 85px;
+    padding:28px 18px calc(85px + env(safe-area-inset-bottom));
     display:block
   }
   .site-footer nav {
