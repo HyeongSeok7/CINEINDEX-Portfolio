@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/clean-build.mjs && next build",
     "start": "next start -H 0.0.0.0",
     "lint": "eslint app components lib --ignore-pattern .next",
     "db:migrate": "auth migrate --yes && node scripts/migrate-app.mjs",
