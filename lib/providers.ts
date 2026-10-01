@@ -29,6 +29,7 @@ function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const kr=detail?.release_dates?.results.find(r=>r.iso_3166_1==="KR");
   const age=kr?.release_dates.map(r=>r.certification).find(Boolean)?.toUpperCase() || null;
   const displayAge=age==="ALL"||age==="G"?"전체 관람가":age==="12"||age==="12+"?"12세 이상":age==="15"||age==="15+"?"15세 이상":age==="18"||age==="18+"||age==="19"||age==="19+"?"19세 이상":null;
+  // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
   return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
 }
 export async function searchCatalog(filters:{q?:string;genre?:string;country?:string;kind?:string;age?:string;page?:number}):Promise<{movies:Movie[];source:"demo"|"tmdb";error?:string;page:number;totalPages:number}>{

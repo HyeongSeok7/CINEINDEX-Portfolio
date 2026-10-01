@@ -30,7 +30,7 @@ export default async function MoviePage({params}:{params:Promise<{id:string}>}){
     <div className="detail-grid">
       <div className="detail-art">{movie.image?<img src={movie.image} alt={movie.title+" 포스터"}/>:<div className="detail-placeholder"><span>CINEINDEX</span><strong>{movie.originalTitle}</strong></div>}</div>
       <div className="detail-main"><p className="section-kicker">{movie.source==="demo"?"DEMO CATALOG":"TMDB MOVIE"}</p><h1>{movie.title}</h1><p className="original-title">{movie.originalTitle}</p>
-        <div className="detail-tags"><span>{movie.year||"연도 미상"}</span><span>{movie.country}</span><span>{movie.kind}</span><span>{movie.age||"관람등급 미확인"}</span></div>
+        <div className="detail-tags"><span>{movie.year||"연도 미상"}</span><span>{movie.country}</span>{movie.kind==="애니메이션"?<span>애니메이션</span>:null}<span>{movie.age||"관람등급 미확인"}</span></div>
         <p className="detail-genres">{movie.genres.join(" · ")||"장르 정보 없음"}</p>
         <p className="detail-overview">{movie.overview}</p>
         <div className="rating-cards"><div><span>사이트 평점</span><strong>{score?(score.average/2).toFixed(1):"—"} <small>/ 5</small></strong><small>{score?score.count+"명 평가":"첫 평가를 남겨주세요"}</small></div><div><span>외부 평점 {movie.source==="tmdb"?"· TMDB":""}</span><strong>{movie.externalRating?.toFixed(1)??"—"} <small>/ 10</small></strong><small>{movie.externalVotes?movie.externalVotes.toLocaleString("ko-KR")+"명 투표":"제공된 평점 없음"}</small></div></div>
