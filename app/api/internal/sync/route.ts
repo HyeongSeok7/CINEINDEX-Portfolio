@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/app/auth-user";
 import { isAdmin,startSync,cacheMovies,finishSync,withinWriteLimit } from "@/lib/data";
 import { fetchTmdbSyncBatch,tmdbReady } from "@/lib/providers";
-import { jsonError } from "@/lib/http";
+import { jsonError, sameOrigin } from "@/lib/http";
 import { timingSafeEqual } from "node:crypto";
 
 export async function POST(request:Request){
@@ -11,8 +11,7 @@ export async function POST(request:Request){
     Buffer.byteLength(expected)===Buffer.byteLength(provided)&&
     timingSafeEqual(Buffer.from(expected),Buffer.from(provided)));
   if(!service){
-    const origin=request.headers.get("origin");
-    if(!origin||origin!==new URL(request.url).origin)return jsonError("접근 권한이 없습니다.",403);
+    if(!sameOrigin(request))return jsonError("접근 권한이 없습니다.",403);
     const user=await getCurrentUser();
     if(!user)return jsonError("로그인이 필요합니다.",401);
     try{if(!await isAdmin(user.userId,user.email))return jsonError("관리자 권한이 없습니다.",403);

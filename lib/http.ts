@@ -1,7 +1,11 @@
 export function sameOrigin(request:Request){
   const origin=request.headers.get("origin");
   if(!origin)return false;
-  try{return new URL(origin).origin===new URL(request.url).origin;}catch{return false;}
+  const publicUrl=process.env.BETTER_AUTH_URL?.trim()||
+    (process.env.RENDER_EXTERNAL_HOSTNAME?.trim()
+      ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME.trim()}`
+      : request.url);
+  try{return new URL(origin).origin===new URL(publicUrl).origin;}catch{return false;}
 }
 export function jsonError(message:string,status:number){return Response.json({error:message},{status});}
 
