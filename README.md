@@ -1,100 +1,110 @@
-# CINEINDEX — 영화 탐색·추천 서비스
+# CINEINDEX
 
-[서비스 바로가기](https://cineindex-web.onrender.com) · Next.js 16 · PostgreSQL · Render
+**영화를 찾고, 서로 다른 기준의 순위를 비교하고, 내 취향을 기록하는 영화 서비스**
 
-CINEINDEX는 영화 검색, 순위, 개인화 추천, 평점과 즐겨찾기를 제공하는 포트폴리오 프로젝트입니다. 이 저장소는 초기 Sites/D1 시제품을 Render의 Node.js 환경과 PostgreSQL에 맞게 별도로 구성한 버전입니다. 이전 시제품의 계정과 데이터는 자동으로 이전되지 않습니다.
+[서비스 둘러보기](https://cineindex-web.onrender.com) · [추천 기준](https://cineindex-web.onrender.com/methodology) · [데이터 출처](https://cineindex-web.onrender.com/sources) · [AI 활용·제작 과정](https://cineindex-web.onrender.com/project)
+
+CINEINDEX는 영화 정보, 이용자 평점, 극장 관객 수를 한곳에서 볼 수 있도록 만든 포트폴리오 프로젝트입니다. 출처가 다른 수치를 하나의 불투명한 점수로 합치지 않고, **무엇을 기준으로 정렬했는지**를 화면에 밝힙니다. 로그인한 이용자는 영화를 저장하고 평점과 후기를 남길 수 있으며, 그 기록을 바탕으로 개인 추천을 받습니다.
 
 ## 주요 기능
 
-- TMDB 영화 검색과 상세 정보, 장르·제작 국가·애니메이션 여부·관람등급 필터, 포스터, 외부 평점, 영화 정보 캐시. 상세 화면에서 같은 장르의 다른 영화로 이어서 탐색할 수 있습니다. TMDB 토큰이 없거나 제공처에 연결할 수 없을 때는 화면에 출처를 표시하고 시연용 목록을 제공합니다.
-- 영화관입장권통합전산망(KOBIS)의 한국 일별 박스오피스 Top 10. 출처를 표시하고 추천 점수와 분리해 제공합니다. KOBIS 응답은 저장하지 않습니다.
-- Better Auth 회원 계정과 데이터베이스 세션, 즐겨찾기, 사이트 자체 평점·리뷰, 개인화 추천, 사이트 이용자 평가 순위와 TMDB 평가 순위.
-- 관리자 리뷰 삭제, 삭제 사유 기록과 감사 기록, 데이터베이스 쓰기 제한, 일일 동기화 잠금, 외부 API 요청 제한, 전용 오류 화면과 상태 확인 API.
-- Resend 또는 Brevo의 HTTPS API를 통한 선택적 이메일 인증 회원가입과 비밀번호 재설정. `EMAIL_FROM`과 이메일 제공처의 API 키가 없으면 일반 회원가입과 온라인 비밀번호 재설정은 비활성화됩니다. CLI로 만든 관리자는 로그인할 수 있습니다.
+| 화면 | 할 수 있는 일 |
+| --- | --- |
+| 홈 | TMDB 인기 영화 일부를 살펴보고 제목 검색, 장르 탐색, 순위와 박스오피스로 이동합니다. |
+| 영화 찾기 | 제목·장르·제작 국가·애니메이션 여부·관람등급으로 검색하고 결과 페이지를 이동합니다. 관람등급은 제공된 한국 출시 정보에 따릅니다. |
+| 영화 상세 | TMDB가 제공하는 줄거리·포스터·외부 평점을 보고, CINEINDEX 평점·후기를 남기거나 영화를 보관함에 저장합니다. 같은 장르의 영화도 이어서 탐색할 수 있습니다. |
+| 영화 순위 | TMDB 이용자 평가 순위와 CINEINDEX 이용자 평가 순위를 각각 최대 10편씩 보여줍니다. 두 점수의 척도와 표본 수를 구분합니다. |
+| 박스오피스 | 선택한 날짜의 KOBIS 한국 일별 Top 10, 당일·누적 관객 수를 확인합니다. 영화별 상세에서 감독·출연진 등을 보고, 그 영화에 대한 사이트 평점과 후기도 남길 수 있습니다. |
+| 내 취향 | 보관함, 내가 남긴 평점, **내가 쓴 리뷰 본문**, 선호 장르를 반영한 개인 추천을 확인합니다. 리뷰에서 영화 상세로 돌아가 수정하거나 삭제할 수 있습니다. |
+| 관리자 | 이용자 리뷰를 삭제하고 사유와 실행 기록을 남깁니다. 영화 정보 동기화 상태를 확인하고 수동 갱신할 수 있습니다. |
 
-## 무료 포트폴리오 배포
+회원 계정은 Better Auth와 PostgreSQL 세션으로 관리합니다. 메일 제공처가 연결되어 있으면 이메일 인증 회원가입과 비밀번호 재설정을 이용할 수 있습니다. 한 계정은 영화마다 평점 하나를 남길 수 있으며, 점수는 **0.5점 간격의 5점 만점**, 후기는 선택 사항이고 최대 1,000자입니다. 평점과 후기는 나중에 수정하거나 삭제할 수 있습니다.
 
-기본 [`render.yaml`](render.yaml)은 **Render 무료 웹 서비스 1개**를 만듭니다. 계정과 리뷰를 보관할 데이터베이스에는 외부 **Neon 무료 PostgreSQL**을 사용하고, 매일 **한국 시간 오전 5시 10분**(UTC 전날 20:10)에 실행할 TMDB 동기화에는 [GitHub Actions 워크플로](.github/workflows/daily-sync.yml)를 사용합니다. 상시 실행을 위한 유료 구성 예시는 [`render.paid.yaml`](render.paid.yaml)에 있으며, 생성 전에 요금을 확인해야 합니다.
+## 데이터는 어떻게 흐르나요?
 
-Render 무료 웹 서비스는 요청이 15분 동안 없으면 중지됩니다. 다음 요청에서 다시 시작하는 데 약 1분이 걸릴 수 있으며, 그동안 Render의 시작 화면이 표시됩니다. 무료 인스턴스에는 메모리와 월 사용 시간 제한이 있고, 재시작·재배포·중지 시 로컬 파일 변경 사항이 사라집니다. 이 프로젝트가 영구 데이터에 PostgreSQL을 사용하는 이유입니다. Render의 무료 PostgreSQL은 생성 후 30일이 지나면 만료되며, Render Cron에는 월 최소 요금이 있습니다. 무료 웹 서비스에서는 배포 전 명령을 사용할 수 없으므로, 기본 Blueprint는 **빌드 명령에서 데이터베이스 마이그레이션을 먼저 실행**합니다. 빌드 시점에 데이터베이스에 연결할 수 있어야 합니다. 최신 한도와 요금은 [Render 무료 플랜](https://render.com/docs/free), [Cron 요금](https://render.com/docs/cronjobs), [배포 전 명령 안내](https://render.com/docs/deploys#pre-deploy-command)에서 확인하세요.
-
-Neon 무료 플랜에도 저장 공간과 컴퓨팅 자원 한도가 있습니다. [Neon 요금 안내](https://neon.com/pricing)와 대시보드에서 현재 한도를 확인하세요. GitHub Actions는 공개 저장소의 표준 호스팅 실행기에서 무료로 사용할 수 있고, GitHub Free의 비공개 저장소에는 [월 2,000분](https://docs.github.com/en/billing/concepts/product-billing/github-actions)이 제공됩니다. 예약 워크플로는 [실행이 지연되거나 건너뛸 수 있으며](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), 공개 저장소에서 60일간 활동이 없으면 예약 실행이 비활성화될 수 있습니다. 이 무료 구성은 포트폴리오 시연에 적합하지만 상용 서비스의 상시 가동을 보장하지 않습니다.
-
-### 배포 순서
-
-1. Neon에서 PostgreSQL 프로젝트를 만듭니다. 호스트 이름에 보통 `-pooler`가 들어 있는 **pooled 연결 문자열**을 복사해 비공개로 보관합니다. 선택할 수 있다면 Render 웹 서비스와 같은 **Singapore** 리전을 사용합니다.
-2. 이 프로젝트의 파일이 GitHub 저장소 최상위에 오도록 업로드합니다. `.env.local`, API 토큰, 데이터베이스 비밀번호, 생성한 비밀키는 Git에 올리지 않습니다.
-3. Render에서 **New → Blueprint**를 선택하고 저장소의 `render.yaml`을 연결합니다. `DATABASE_URL`에는 Neon pooled URL, `BETTER_AUTH_SECRET`에는 32자 이상의 무작위 값, `SYNC_SECRET`에는 별도의 무작위 값을 입력합니다. `TMDB_ACCESS_TOKEN`과 `KOBIS_API_KEY`도 서버 환경변수에 입력합니다. 생성 전에 검토 화면에 **무료 웹 서비스 1개만** 표시되는지 확인합니다.
-4. Render에서 `https://…onrender.com` 주소가 발급되면 GitHub 저장소의 **Settings → Secrets and variables → Actions**로 이동합니다. 저장소 비밀값 `CINEINDEX_SYNC_SECRET`에는 Render의 `SYNC_SECRET`과 **정확히 같은 값**을, 저장소 변수 `CINEINDEX_URL`에는 끝의 `/`를 뺀 HTTPS 사이트 주소를 입력합니다. 워크플로는 인증된 `POST /api/internal/sync` 요청을 보냅니다. Actions 탭에서 한 번 수동 실행해 결과를 확인하고, 이후 예약 실행 기록도 확인합니다.
-5. `/api/live`로 프로세스 상태를, `/api/health`로 데이터베이스 연결 상태를 확인합니다. 아래 방법으로 만든 관리자 계정으로 로그인해 `/admin`에서 동기화를 수동 실행합니다. 검색, 순위, 즐겨찾기와 리뷰 저장, 오류 화면도 확인합니다. 빌드 성공이나 `/api/live` 응답만으로 Neon과 외부 영화 API의 작동까지 확인되는 것은 아닙니다.
-
-초기 인증 주소는 Render의 `RENDER_EXTERNAL_HOSTNAME`에서 가져옵니다. 별도 도메인을 사용할 때는 웹 서비스에 `BETTER_AUTH_URL=https://your-domain.example`을 설정하고, TMDB 애플리케이션 URL을 수정한 뒤 쿠키·허용 출처·이메일 링크를 다시 확인하세요. 인증 정보는 클라이언트 코드에 넣지 않습니다.
-
-### 무료 플랜에서 첫 관리자 만들기
-
-Render 무료 웹 서비스는 Shell 접속을 제공하지 않습니다. 첫 마이그레이션이 성공한 뒤 **본인 컴퓨터에서** 같은 Neon 데이터베이스를 대상으로 Better Auth CLI를 실행합니다. Node.js 24.21.0을 사용하고, Git에서 제외되는 이 폴더의 `.env.local`에 `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`(배포된 HTTPS 사이트 주소)을 설정합니다. CLI가 이 파일을 읽습니다. 프로젝트 폴더에서 실행할 명령은 다음과 같습니다.
-
-```sh
-npm ci
-npx auth create-admin --email YOUR_EMAIL --name "CINEINDEX Admin" --role admin
+```mermaid
+flowchart LR
+    U[이용자] --> W[Next.js 페이지와 API]
+    W --> T[TMDB 영화 정보·외부 평점]
+    W --> K[KOBIS 일별 박스오피스·영화 상세]
+    W --> P[(PostgreSQL 계정·평점·후기·찜·TMDB 캐시)]
+    A[GitHub Actions 예약 작업] --> S[인증된 동기화 API]
+    S --> T
+    S --> P
 ```
 
-`--password` 옵션은 넣지 마세요. CLI가 비밀번호를 별도로 입력받으며, 만든 관리자의 이메일은 기본적으로 인증 완료 상태가 됩니다. 비밀번호를 명령줄에 입력하거나 Git에 올리지 마세요. `ADMIN_EMAIL`만으로 관리자 권한이 자동 부여되는 기능은 없습니다. 인증 정보나 데이터베이스 연결에 문제가 있다면 로컬 설정을 수정하세요. 공개 관리자 생성 API를 만들 필요는 없습니다.
+| 데이터 | 사용 방식 |
+| --- | --- |
+| **TMDB** | 검색·영화 상세·포스터·외부 평점에 사용합니다. 화면 요청 시 조회하며, 예약 작업은 인기 영화와 현재 상영 영화 일부를 PostgreSQL 캐시에 갱신합니다. 제공처가 지연되면 최근에 보관한 정보, 그마저 없으면 출처를 밝힌 시연 목록을 표시합니다. |
+| **KOBIS** | 날짜별 공식 박스오피스와 영화 코드별 상세 정보를 요청 시 조회합니다. 기본 집계 날짜는 한국 시간 기준 전날입니다. KOBIS 응답과 관객 수는 사이트 DB에 저장하거나 추천 점수에 합산하지 않습니다. 조회에 실패하면 임의의 수치를 만들지 않고 오류를 표시합니다. |
+| **CINEINDEX 이용자 기록** | 회원·세션, 즐겨찾기, 평점·후기, 관리자 삭제 기록을 PostgreSQL에 보관합니다. 본인이 작성한 후기는 계정의 ‘내 취향’에서 다시 볼 수 있습니다. |
 
-Windows PowerShell에서 `npm.ps1` 실행이 차단된다면 실행 정책을 바꾸는 대신 `npm.cmd`, `npx.cmd`를 사용하면 됩니다. 예: `npm.cmd ci`.
+TMDB와 KOBIS에는 공통 영화 ID가 없습니다. 제목이 같다는 이유만으로 두 상세 페이지의 평점·후기를 자동으로 합치지 않아 다른 작품의 기록이 섞이지 않도록 했습니다.
 
-### 일반 회원가입과 비밀번호 재설정
+## 순위와 추천은 어떻게 계산하나요?
 
-이메일 제공처 **하나만** 선택하고, Render 웹 서비스의 **Environment**에 해당 API 키와 `EMAIL_FROM`을 설정합니다. 선택하지 않은 제공처의 키는 비워 둡니다. Render 무료 서비스는 SMTP 포트 `25`, `465`, `587`을 차단하므로 이 프로젝트는 SMTP가 아닌 제공처의 HTTPS API를 사용합니다. [Render 무료 플랜 안내](https://render.com/docs/free)를 참고하세요.
+### 1. TMDB 이용자 평가 순위
 
-| 제공처 | Render 환경변수 | 발신 주소 준비 |
-| --- | --- | --- |
-| Resend | `RESEND_API_KEY`, `EMAIL_FROM` | Resend에서 도메인을 인증한 뒤 `CINEINDEX <hello@your-domain.example>`처럼 그 도메인의 주소를 사용합니다. 공유 `resend.dev` 주소는 테스트용이며 임의의 사용자에게 가입 메일을 보낼 수 없습니다. [도메인 설정](https://resend.com/docs/add-a-domain) · [무료 플랜](https://resend.com/pricing) |
-| Brevo | `BREVO_API_KEY`, `EMAIL_FROM` | Brevo에서 트랜잭션 이메일/API 전송을 활성화하고 발신자를 추가한 다음, 해당 주소로 온 확인 코드를 인증합니다. 개인 이메일 주소도 인증된 발신자로 사용할 수 있지만, Brevo가 수신자에게 보이는 발신 주소를 Brevo 도메인으로 바꿀 수 있습니다. 스팸함을 포함해 실제 도착 여부를 확인하세요. [발신자 설정](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) · [발신 주소 변경 안내](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders) · [무료 플랜](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans) |
+조회 시점의 **TMDB 인기 영화 목록**에서 투표가 20표 이상인 작품을 대상으로 합니다. 적은 투표 수로 높은 평균을 얻은 작품이 과도하게 상위에 오르지 않도록 6.5점과 200표를 기준값으로 사용합니다.
 
-API 키는 Render의 서버 환경변수에만 저장합니다. Git, `.env.example`, 스크린샷, 브라우저 코드에는 넣지 마세요. `EMAIL_FROM`은 선택한 제공처에서 허용한 발신 주소와 일치해야 합니다. Render 환경변수를 저장한 뒤 서비스가 다시 Live 상태가 될 때까지 기다립니다. 두 값이 모두 설정되지 않으면 일반 회원가입과 온라인 비밀번호 재설정은 비활성화되지만, CLI로 만든 관리자와 이미 이메일 인증을 마친 사용자는 로그인할 수 있습니다. 안정적인 발송과 상용 운영을 위해서는 전용 발신 도메인을 권장합니다.
-
-전체 흐름은 접근할 수 있는 **새 이메일 주소**로 `/sign-up`에서 가입하고, 인증 메일의 링크를 연 뒤 `/sign-in`에서 로그인해 확인합니다. 로그아웃 후 `/forgot-password`에서 재설정 메일을 요청하고, `/reset-password`에서 새 비밀번호를 설정한 다음 다시 로그인해 보세요. 메일이 오지 않으면 제공처의 발송 기록과 스팸함을 확인합니다. 일반 사용자는 이메일 인증을 마쳐야 로그인할 수 있으며, `/admin`에 접근해서는 안 됩니다.
-
-## 로컬 개발
-
-Node.js 24.21.0과 PostgreSQL이 필요합니다. `.env.example`을 Git에 추적되지 않는 `.env.local`로 복사하고, `DATABASE_URL`, 32자 이상의 무작위 `BETTER_AUTH_SECRET`을 설정합니다. 실제 영화 정보를 사용하려면 영화 API 키도 추가합니다.
-
-```sh
-npm ci
-npm run db:migrate
-npm run dev
+```text
+보정 점수 / 10 = (투표 수 × TMDB 평균 평점 + 200 × 6.5) ÷ (투표 수 + 200)
 ```
 
-`npm run db:migrate`는 Better Auth의 PostgreSQL 마이그레이션을 실행한 다음 `db/pg-schema.sql`을 적용합니다. 이 SQL은 새 설치에서 반복 실행해도 같은 결과가 나도록 작성되었습니다. 기존 운영 데이터베이스의 구조를 바꿀 때는 이전 SQL을 덮어쓰지 말고 검토 가능한 버전별 마이그레이션을 추가하세요. 무료 Blueprint는 [배포 전 명령을 사용할 수 없어서](https://render.com/docs/deploys#pre-deploy-command) 빌드 때마다 마이그레이션을 실행합니다.
+이 점수는 TMDB의 원평점이 아닌 CINEINDEX의 보정값입니다. **TMDB 전체 영화의 역대 순위는 아닙니다.**
 
-## 환경변수
+### 2. CINEINDEX 이용자 평가 순위
 
-| 변수 | 설정 위치 | 용도 |
-| --- | --- | --- |
-| `DATABASE_URL` | Render, 로컬 관리자 CLI | Neon **pooled** PostgreSQL URL. 빌드와 실행 시 필요 |
-| `BETTER_AUTH_SECRET` | Render, 로컬 관리자 CLI | 양쪽에 동일하게 설정할 32자 이상의 무작위 인증 비밀키 |
-| `BETTER_AUTH_URL` | 별도 도메인 사용 시 Render, 로컬 관리자 CLI | 공개 HTTPS 사이트 주소. 기본 Render 주소는 자동으로 알아냄 |
-| `TMDB_ACCESS_TOKEN` | Render | TMDB API Read Access Token(Bearer) |
-| `KOBIS_API_KEY` | Render | KOBIS 오픈API 키 |
-| `SYNC_SECRET` | Render | 내부 동기화 API 요청을 인증하는 비밀키 |
-| `CINEINDEX_SYNC_SECRET` | GitHub Actions 저장소 비밀값 | Render의 `SYNC_SECRET`과 **동일한 값** |
-| `CINEINDEX_URL` | GitHub Actions 저장소 변수 | 배포된 HTTPS 사이트 주소 |
-| `RESEND_API_KEY` 또는 `BREVO_API_KEY` | Render, 선택 | 일반 회원가입과 비밀번호 재설정에 사용할 제공처 한 곳의 API 키 |
-| `EMAIL_FROM` | Render, 선택 | 선택한 제공처에서 허용한 발신 주소. 제공처 API 키와 함께 필요 |
+사이트 회원이 직접 남긴 5점 만점 평점만 사용합니다. 평가 인원이 적을 때 점수가 크게 흔들리지 않도록 3.5점과 5명분의 기준값을 더합니다.
 
-## 유료 전환과 운영상 한계
-
-[`render.paid.yaml`](render.paid.yaml)은 상시 실행되는 Render 웹 서비스, 관리형 PostgreSQL, Render Cron을 위한 별도 Blueprint 예시입니다. 서비스 생성이나 전환 전에 [현재 Render 요금](https://render.com/pricing)과 Blueprint 검토 화면을 확인하세요. 두 Blueprint를 같은 데이터베이스에 무작정 적용하지 말고 데이터 이전과 비밀키 유지 방법을 먼저 계획해야 합니다.
-
-코드는 로컬 단위 테스트, TypeScript 검사, 프로덕션 빌드를 통과했고 Render 배포가 이루어졌습니다. 운영 환경에서는 데이터베이스 연결, 이메일 도착, 예약 동기화, 외부 API의 응답을 계속 확인해야 합니다. 무료 플랜의 시작 지연이나 제공처의 할당량·장애로 플랫폼 시작 화면 또는 일시적인 오류가 나타날 수 있습니다. 계정 삭제, 신고 기능, 백업, 운영 모니터링은 상용 서비스 공개 전에 보완해야 합니다. 초기 Sites 시제품의 ChatGPT 계정과 D1 데이터는 자동 이전되지 않습니다.
-
-[TMDB는 출처 표시를 요구하며, 상업적 이용에는 별도의 라이선스가 필요합니다](https://developer.themoviedb.org/docs/faq). [KOBIS 이용약관](https://www.kobis.or.kr/kobisopenapi/homepg/board/findProvisionInfo.do)은 API 결과를 다른 정보와 혼합하지 않고 출처를 표시하도록 요구합니다. 관객 수를 복합 추천 점수에 반영하려면 데이터 제공기관과 먼저 협의해야 합니다.
-
-## 검증 명령
-
-```sh
-npm test
-npx tsc --noEmit
-npm run build
+```text
+보정 점수 / 5 = (평가 인원 × 사이트 평균 평점 + 5 × 3.5) ÷ (평가 인원 + 5)
 ```
+
+TMDB 평점과 KOBIS 관객 수는 이 점수에 합산하지 않습니다. 평가받은 영화라도 제공처에서 영화 정보를 불러올 수 없으면 순위에 표시되지 않을 수 있습니다.
+
+### 3. 나를 위한 추천
+
+즐겨찾기와 **3.5점 이상으로 평가한 영화**의 장르를 취향 신호로 사용합니다. 이용자에게 선호도가 높은 장르를 검색 후보에 반영하고, 후보 영화에 다음 규칙을 적용합니다.
+
+1. 기본 점수는 사이트 이용자 보정 점수 → TMDB 보정 점수의 5점 환산값 → 3.5점 순으로 선택합니다.
+2. 선호 장르가 일치하면 보너스를 더합니다. 장르별 반영량에 상한을 두고 전체 보너스는 최대 0.8점으로 제한합니다.
+3. 이미 찜하거나 평가한 영화는 추천 결과에서 제외하고, 각 영화에 추천 이유를 표시합니다.
+
+후보는 현재 조회한 영화 목록과 선호 장르 검색 결과에 한정됩니다. 추천 점수는 **설명 가능한 규칙**으로 계산하며, AI가 영화 내용을 판정하거나 리뷰를 작성하지 않습니다.
+
+### 4. 한국 일별 박스오피스
+
+KOBIS의 해당 날짜 **공식 순위와 관객 수**를 그대로 보여주는 별도 목록입니다. 실시간 상영 현황이나 CINEINDEX의 추천 점수가 아닙니다.
+
+## 안정성과 권한
+
+- 영화 정보 요청에는 시간 제한과 요청량 제한을 적용합니다. TMDB 장애 시 최근 정보 또는 명시된 시연 목록으로 전환하고, KOBIS 장애 시에는 공식 집계를 표시할 수 없다고 알립니다.
+- 평점·즐겨찾기 쓰기는 서버에서 로그인, 요청 출처, 입력값, 요청 빈도를 검사합니다. 관리자 권한도 요청마다 데이터베이스에서 확인합니다.
+- 관리자 삭제는 리뷰를 목록에서 제외하고 삭제 사유와 실행 기록을 남깁니다. 본인은 자신의 리뷰를 수정·삭제할 수 있습니다.
+- 예약 동기화는 매일 **한국 시간 오전 5시 10분**에 실행하도록 구성했습니다. 중복 실행을 막고 실행 상태를 기록하지만, 외부 서비스나 예약 작업의 지연으로 매일 성공이 보장되는 것은 아닙니다.
+- 전용 오류 화면과 404 화면을 제공하고, 프로세스 및 데이터베이스 상태를 확인하는 엔드포인트를 분리했습니다.
+
+## AI 활용을 공개합니다
+
+이 프로젝트는 **AI를 적극적으로 활용해 만든 포트폴리오**입니다. 기획, 화면 구성, 코드 초안, 문서 조사, 오류 점검에 AI를 사용했고 구현 결과를 코드 검사와 실제 서비스 동작으로 확인했습니다. 추천 자체는 위에 공개한 규칙으로 계산합니다. AI가 만든 영화 정보나 이용자 후기를 실제 데이터처럼 게시하지 않습니다.
+
+## 기술 구성과 코드 위치
+
+| 영역 | 구성 |
+| --- | --- |
+| 웹 | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS |
+| 계정·데이터 | Better Auth, PostgreSQL |
+| 외부 데이터 | TMDB API, KOBIS 오픈API |
+| 이메일 | Resend 또는 Brevo의 HTTPS API 연동 |
+| 실행 환경 | Render 웹 서비스, Neon PostgreSQL, GitHub Actions 예약 동기화 |
+
+핵심 구현은 [데이터 제공처 연결](lib/providers.ts), [순위 계산](lib/ranking.ts), [사용자 기록 저장](lib/data.ts), [내 취향 화면](app/me/page.tsx), [일일 동기화](.github/workflows/daily-sync.yml)에서 확인할 수 있습니다.
+
+## 현재 버전의 범위
+
+이 서비스는 포트폴리오 시연 단계입니다. TMDB 순위와 개인 추천은 **조회 가능한 후보 영화 안에서** 계산하므로 모든 영화에 대한 완전한 순위가 아닙니다. 평점 작성자가 실제 관람했는지는 검증하지 않습니다. 상용 서비스로 확장하기 전에는 계정 삭제·신고 기능, 백업과 운영 모니터링, 데이터 제공처의 상업적 이용 범위를 보완하고 확인해야 합니다.
+
+영화 정보 제공: [TMDB](https://www.themoviedb.org/) · 한국 박스오피스 제공: [KOBIS](https://www.kobis.or.kr/kobisopenapi/homepg/main/main.do)
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
