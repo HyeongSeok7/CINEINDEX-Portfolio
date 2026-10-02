@@ -1,7 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
+import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
+import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
+import { getCurrentUser, signInPath } from "@/app/auth-user";
+import { isFavorite, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
 import { getBoxOffice, getKobisMovieDetail } from "@/lib/providers";
+import styles from "./box-movie-detail.module.css";
 
 export const dynamic="force-dynamic";
 
@@ -18,13 +23,39 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
   const [{movieCode},query]=await Promise.all([params,searchParams]);
   const requestedDate=typeof query.date==="string"&&/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(query.date)?query.date:undefined;
   const backHref=requestedDate?`/box-office?date=${encodeURIComponent(requestedDate)}`:"/box-office";
-  const [detail,office]=await Promise.all([
+  const movieId=`kobis-${movieCode}`;
+  const moviePath=`/box-office/movie/${encodeURIComponent(movieCode)}${requestedDate?`?date=${encodeURIComponent(requestedDate)}`:""}`;
+  const ratingSignInPath=signInPath(moviePath+"#my-rating");
+  const [detail,office,user]=await Promise.all([
     getKobisMovieDetail(movieCode),
-    requestedDate?getBoxOffice(requestedDate):Promise.resolve(null)
+    requestedDate?getBoxOffice(requestedDate):Promise.resolve(null),
+    getCurrentUser()
   ]);
   const movie=detail.movie;
   const entry=office?.entries.find(item=>item.movieCode===movieCode);
   const officialHref="https://www.kobis.or.kr/kobis/business/mast/mvie/searchMovieList.do";
+  let reviews:Review[]=[];
+  let own:Review|null=null;
+  let score:null|{count:number;average:number}=null;
+  let favorite=false;
+  let dataError=false;
+  if(movie){
+    try{
+      const [list,stats,mine,saved]=await Promise.all([
+        movieReviews(movieId),
+        reviewStats(),
+        user?userReview(user.userId,movieId):Promise.resolve(null),
+        user?isFavorite(user.userId,movieId):Promise.resolve(false)
+      ]);
+      reviews=list;
+      own=mine;
+      score=stats.get(movieId)??null;
+      favorite=saved;
+    }catch(error){
+      console.error("box-movie-review-data",error);
+      dataError=true;
+    }
+  }
   const stats=entry?<section className="box-movie-stats" aria-label="선택한 날짜의 박스오피스 기록">
     <div><span>집계 날짜</span><strong>{displayDate(entry.date)}</strong></div>
     <div><span>순위</span><strong>{entry.rank}위</strong></div>
@@ -61,6 +92,31 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
         </dl>
       </section>
       <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. KOBIS 상세정보 API는 줄거리와 포스터를 제공하지 않아 임의로 표시하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a><Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link></div></div>
+      <section className={styles.ratingOverview} aria-labelledby="box-movie-rating-title">
+        <div className={styles.ratingCopy}>
+          <p className="section-kicker">CINEINDEX 이용자 평가</p>
+          <h2 id="box-movie-rating-title">이 영화에 남긴 이용자 평점</h2>
+          <p>이 사이트에 남긴 점수입니다. 관객수 및 같은 제목으로 검색한 영화 페이지의 평점·후기와 별도로 집계합니다.</p>
+        </div>
+        <div className={styles.ratingSummary} aria-label="이 사이트 이용자 평점">
+          <span>사이트 평점</span>
+          <strong>{dataError||!score?"—":(score.average/2).toFixed(1)} <small>/ 5</small></strong>
+          <small>{dataError?"평점을 불러올 수 없음":score?`${score.count}명 평가`:"아직 평가 없음"}</small>
+        </div>
+        <div className={styles.ratingActions}>
+          {!dataError?<><Link href={user?"#my-rating":ratingSignInPath} className="solid-button">{own?"내 평점 수정하기":user?"평점과 후기 남기기":"로그인하고 평가하기"}</Link><FavoriteButton key={`${movieId}:${favorite}`} movieId={movieId} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath(moviePath)}/></>:<Link href={moviePath} className="outline-button">평점 다시 불러오기</Link>}
+        </div>
+      </section>
+      <div className={`review-layout ${styles.reviewLayout}`}>
+        <section id="my-rating" className={styles.ratingSection}>
+          <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own?"내 평점 수정하기":"내 평점 남기기"}</h2></div>{own&&!dataError?<DeleteOwnReviewButton id={own.id}/>:null}</div>
+          {dataError?<div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath+"#my-rating"} className="outline-button">다시 시도</Link></div>:<ReviewForm key={own?.id??"new"} movieId={movieId} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body}/>}
+        </section>
+        <section aria-labelledby="box-movie-reviews-title">
+          <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2 id="box-movie-reviews-title">이용자 후기 <span>{dataError?"—":score?.count??reviews.length}</span></h2></div></div>
+          {dataError?<div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div>:reviews.length?<><div className="review-list">{reviews.map(review=><article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor"/> {(review.rating/2).toFixed(1)} / 5</span></div>{review.body?<p>{review.body}</p>:<p className="muted-text">평점만 남겼습니다.</p>}<small>{new Date(review.createdAt*1000).toLocaleDateString("ko-KR")}</small></article>)}</div>{score&&score.count>reviews.length?<p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p>:null}</>:<div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점과 후기를 남겨 보세요.</p></div>}
+        </section>
+      </div>
     </>}
   </div></main>;
 }

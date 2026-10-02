@@ -9,7 +9,7 @@ export type Movie = {
   age: string | null;
   overview: string;
   image: string | null;
-  source: "demo" | "tmdb";
+  source: "demo" | "tmdb" | "kobis";
   externalRating?: number | null;
   externalVotes?: number | null;
 };

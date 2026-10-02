@@ -4,6 +4,7 @@ import { demoMovies, type Movie } from "@/lib/catalog";
 import { cachedMovies, reviewStats } from "@/lib/data";
 import { rankExternalMovies, rankMovies } from "@/lib/ranking";
 import { getMovie, searchCatalog } from "@/lib/providers";
+import { movieHref } from "@/lib/movie-links";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function RankingsPage() {
     <section aria-labelledby="community-ranking">
       <div className="section-head"><div><p className="section-kicker">COMMUNITY RANKING</p><h2 id="community-ranking">사이트 이용자 순위</h2></div></div>
       <p className="section-desc">이 사이트에 남긴 평점을 표본 수에 따라 보정해 최대 10편을 보여드립니다. TMDB 평점과 박스오피스 관객수는 합산하지 않습니다.</p>
-      {reviewError ? <div className="inline-alert" role="alert">평점 데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.</div> : ranked.length ? <div className="rank-list">{ranked.map((item, index) => <Link href={"/movie/" + item.movie.id} className="rank-row" key={item.movie.id}>
+      {reviewError ? <div className="inline-alert" role="alert">평점 데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.</div> : ranked.length ? <div className="rank-list">{ranked.map((item, index) => <Link href={movieHref(item.movie.id)} className="rank-row" key={item.movie.id}>
         <span className="rank-number">{String(index + 1).padStart(2, "0")}</span>
         <div><h2>{item.movie.title}</h2><p>{item.movie.year || "연도 미상"}{item.movie.country !== "국가 미확인" ? " · " + item.movie.country : ""}{item.movie.genres.length ? " · " + item.movie.genres.join(" · ") : ""}</p></div>
         <div className="rank-score"><strong>{item.stats!.score.toFixed(2)}</strong><span>보정 점수 / 5 · {item.stats!.count}명 평가</span></div>

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Movie } from "@/lib/catalog";
+import { movieHref } from "@/lib/movie-links";
 
 const tones=["umber","blue","plum","sand"];
 export function MovieCard({movie,index,metric}:{movie:Movie;index:number;metric?:string}){
-  return <Link className="film-card" href={"/movie/"+movie.id}>
+  return <Link className="film-card" href={movieHref(movie.id)}>
     <div className={"film-art art-"+tones[index%tones.length]}>
       {movie.image?<img className="film-poster" src={movie.image} alt={movie.title+" 포스터"} loading="lazy"/>:null}
       <span className="film-number">{String(index+1).padStart(2,"0")}</span>

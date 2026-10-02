@@ -1,6 +1,7 @@
 import { demoMovie, demoMovies, filterMovies, type Movie } from "./catalog";
 import { cachedMovie, cachedMovies, withinWriteLimit } from "./data";
 import { withinPublicLimit } from "./public-limit";
+import { kobisCodeFromId } from "./movie-links";
 
 const API = "https://api.themoviedb.org/3";
 const genreNames:Record<number,string>={28:"액션",12:"모험",16:"애니메이션",35:"코미디",80:"범죄",99:"다큐멘터리",18:"드라마",10751:"가족",14:"판타지",36:"역사",27:"공포",10402:"음악",9648:"미스터리",10749:"로맨스",878:"SF",53:"스릴러",10752:"전쟁",37:"서부"};
@@ -31,6 +32,15 @@ function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const displayAge=age==="ALL"||age==="G"?"전체 관람가":age==="12"||age==="12+"?"12세 이상":age==="15"||age==="15+"?"15세 이상":age==="18"||age==="18+"||age==="19"||age==="19+"?"19세 이상":null;
   // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
   return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
+}
+function fromKobis(m:KobisMovieDetail):Movie{
+  const year=Number(m.productionYear.slice(0,4))||Number(m.releaseDate.slice(0,4))||0;
+  const kind=m.genres.includes("애니메이션")||m.type.includes("애니메이션")?"애니메이션":"극영화";
+  return {
+    id:"kobis-"+m.movieCode,title:m.title,originalTitle:m.englishTitle||m.title,year,
+    country:m.nations[0]||"국가 미확인",genres:m.genres,kind,age:m.audienceRating,
+    overview:"KOBIS에서는 이 영화의 줄거리와 포스터를 제공하지 않습니다.",image:null,source:"kobis"
+  };
 }
 export async function searchCatalog(filters:{q?:string;genre?:string;country?:string;kind?:string;age?:string;page?:number}):Promise<{movies:Movie[];source:"demo"|"tmdb";error?:string;page:number;totalPages:number}>{
   const page=Math.max(1,Math.min(50,filters.page??1));
@@ -75,6 +85,16 @@ export class MovieTemporarilyUnavailableError extends Error {
   constructor(){super("MOVIE_TEMPORARILY_UNAVAILABLE");}
 }
 export async function getMovie(id:string,options:{throwOnUnavailable?:boolean}={}):Promise<Movie|null>{
+  if(id.startsWith("kobis-")){
+    const code=kobisCodeFromId(id);
+    if(!code)return null;
+    const detail=await getKobisMovieDetail(code);
+    if(!detail.movie){
+      if(options.throwOnUnavailable&&!detail.notFound)throw new MovieTemporarilyUnavailableError();
+      return null;
+    }
+    return fromKobis(detail.movie);
+  }
   if(!id.startsWith("tmdb-"))return demoMovie(id);
   const number=Number(id.slice(5));if(!Number.isInteger(number)||number<1||!tmdbReady())return null;
   try{
@@ -146,7 +166,7 @@ export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOf
   }catch{return {entries:[],date,latestDate,error:"공식 박스오피스를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
 }
 
-export async function getKobisMovieDetail(movieCode:string):Promise<{movie:KobisMovieDetail|null;error?:string}>{
+export async function getKobisMovieDetail(movieCode:string):Promise<{movie:KobisMovieDetail|null;error?:string;notFound?:boolean}>{
   if(!/^\d{8}$/.test(movieCode))return {movie:null,error:"올바르지 않은 영화 코드입니다."};
   if(!kobisReady())return {movie:null,error:"KOBIS API 키가 연결되지 않았습니다."};
   try{
@@ -160,7 +180,8 @@ export async function getKobisMovieDetail(movieCode:string):Promise<{movie:Kobis
     type MovieInfo={movieCd?:string;movieNm?:string;movieNmEn?:string;prdtYear?:string;openDt?:string;showTm?:string;typeNm?:string;prdtStatNm?:string;nations?:{nationNm?:string}[];genres?:{genreNm?:string}[];directors?:Person[];actors?:Person[];audits?:{watchGradeNm?:string}[];companys?:{companyNm?:string;companyPartNm?:string}[]};
     const data=await response.json() as {movieInfoResult?:{movieInfo?:MovieInfo};faultInfo?:{errorCode:string;message:string}};
     const info=data.movieInfoResult?.movieInfo;
-    if(data.faultInfo||!info||info.movieCd!==movieCode||!info.movieNm)return {movie:null,error:"해당 영화의 공식 상세 정보를 찾을 수 없습니다."};
+    if(data.faultInfo)throw new Error("KOBIS_FAULT_"+data.faultInfo.errorCode);
+    if(!info||info.movieCd!==movieCode||!info.movieNm)return {movie:null,error:"해당 영화의 공식 상세 정보를 찾을 수 없습니다.",notFound:true};
     const names=(items:(string|undefined)[]|undefined)=>[...new Set((items??[]).map(name=>name?.trim()).filter((name):name is string=>Boolean(name)))];
     const runtime=Number(info.showTm);
     return {movie:{

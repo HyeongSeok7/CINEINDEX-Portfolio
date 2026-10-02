@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
@@ -9,6 +9,7 @@ import { getMovie, MovieTemporarilyUnavailableError, searchCatalog } from "@/lib
 import { demoMovies, genres, type Movie } from "@/lib/catalog";
 import { isFavorite, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
 import styles from "./movie-detail.module.css";
+import { kobisCodeFromId } from "@/lib/movie-links";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,8 @@ async function moviesInSameGenre(movie: Movie): Promise<Movie[]> {
 
 export default async function MoviePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const kobisCode=kobisCodeFromId(id);
+  if(kobisCode)redirect("/box-office/movie/"+kobisCode);
   let movie: Awaited<ReturnType<typeof getMovie>>;
   try {
     movie = await getMovie(id, { throwOnUnavailable: true });
