@@ -25,6 +25,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const page = Math.max(1, Math.min(50, requestedPage));
   const result = await searchCatalog({ ...values, page });
   const activeFilters = filterKeys.filter((key) => values[key]);
+  const quickStartHeading = !values.q && !values.kind && !values.age
+    ? values.genre && !values.country ? `${values.genre} 영화`
+      : values.country && !values.genre ? `${values.country} 영화` : null
+    : null;
 
   const hrefFor = (excluded?: FilterKey, newPage?: number) => {
     const query = new URLSearchParams();
@@ -48,8 +52,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <div className="content-wrap inner-content">
         <div className="page-heading">
           <p className="section-kicker">DISCOVER MOVIES</p>
-          <h1>영화 찾기</h1>
-          <p>제목부터 검색해 보세요. 원하는 영화가 많다면 세부 조건으로 좁힐 수 있습니다.</p>
+          <h1>{quickStartHeading ?? "영화 찾기"}</h1>
+          <p>{quickStartHeading
+            ? "선택한 조건의 영화를 아래에서 확인하세요. 세부 조건을 추가해 더 좁힐 수 있습니다."
+            : "제목부터 검색해 보세요. 원하는 영화가 많다면 세부 조건으로 좁힐 수 있습니다."}</p>
         </div>
 
         <FilterForm values={values} demoMode={result.source === "demo"} />
