@@ -31,6 +31,15 @@ test("external ranking rewards reliable vote counts and excludes unrated movies"
   assert.ok(ranked[0].score>6.5&&ranked[0].score<8);
 });
 
+test("multi-year candidates compete by rating evidence without a release-year bonus",()=>{
+  const base={originalTitle:"",country:"국가 미확인",genres:["드라마"],kind:"극영화",age:null,overview:"",image:null,source:"tmdb"};
+  const older={...base,id:"tmdb-1",title:"오래된 영화",year:1972,externalRating:8.9,externalVotes:20000};
+  const middle={...base,id:"tmdb-2",title:"중간 영화",year:2003,externalRating:8.6,externalVotes:20000};
+  const recent={...base,id:"tmdb-3",title:"최근 영화",year:2026,externalRating:8.3,externalVotes:20000};
+  const ranked=rankExternalMovies([older,middle,recent,{...older}],10);
+  assert.deepEqual(ranked.map(item=>item.movie.id),["tmdb-1","tmdb-2","tmdb-3"]);
+});
+
 test("personal ranking can use reliable TMDB ratings when community ratings are absent",()=>{
   const base={originalTitle:"",year:2026,country:"한국",genres:["드라마"],kind:"극영화",age:null,overview:"",image:null,source:"tmdb"};
   const movies=[

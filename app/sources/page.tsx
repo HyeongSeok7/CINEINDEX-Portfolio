@@ -24,7 +24,9 @@ export default function SourcesPage() {
           <p className={styles.sourceLabel}>TMDB</p>
           <h2>영화 정보와 외부 평점</h2>
           <p>제목, 줄거리, 포스터, 장르, 제작 국가, 개봉 연도, TMDB 평균 평점과 투표 수를 TMDB API에서 가져옵니다. 검색 및 영화 상세 화면에도 TMDB를 사용합니다. 관람 등급은 한국 출시 정보가 제공될 때만 표시합니다.</p>
+          <p>역대 영화 추천은 TMDB 평점 상위 영화 목록의 첫 3페이지를 후보로 사용합니다. TMDB가 제공하는 이 목록은 200표 이상 받은 영화에서 다큐멘터리와 TV 영화를 제외하며, 전체 영화를 전수 비교한 결과는 아닙니다.</p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/discover-movie" target="_blank" rel="noopener noreferrer">TMDB 영화 탐색 API 안내</a></p>
+          <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/movie-top-rated-list" target="_blank" rel="noopener noreferrer">TMDB 평점 상위 영화 목록 API 안내</a></p>
         </section>
 
         <section className={styles.card}>
@@ -44,7 +46,7 @@ export default function SourcesPage() {
         <section className={styles.card}>
           <p className={styles.sourceLabel}>DEMO FALLBACK</p>
           <h2>시연 목록과 대체 표시</h2>
-          <p>TMDB API 키가 없으면 시연용 영화 목록을 표시합니다. 연결 중 응답이 실패하면 최근 보관한 영화 정보가 있을 때 우선 사용하고, 없으면 시연 목록을 보여줍니다. 시연 목록은 실제 최신 영화 순위가 아닙니다. KOBIS 조회에 실패하면 임의의 박스오피스 수치를 만들지 않고 오류를 표시합니다.</p>
+          <p>TMDB API 키가 없으면 시연용 영화 목록을 표시합니다. 연결 중 응답이 실패하면 최근 보관한 영화 정보가 있을 때 우선 사용하고, 없으면 시연 목록을 보여줍니다. 시연 목록은 실제 최신 영화 순위가 아닙니다. 역대 영화 추천은 TMDB 평점 상위 목록을 불러올 수 없으면 표시하지 않습니다. KOBIS 조회에 실패하면 임의의 박스오피스 수치를 만들지 않고 오류를 표시합니다.</p>
         </section>
       </div>
 

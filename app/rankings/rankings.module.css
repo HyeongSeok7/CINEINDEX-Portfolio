@@ -1,0 +1,14 @@
+.rankingNav.rankingNav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rankingNav.rankingNav a {
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (max-width: 850px) {
+  .rankingNav.rankingNav {
+    grid-template-columns: 1fr;
+  }
+}

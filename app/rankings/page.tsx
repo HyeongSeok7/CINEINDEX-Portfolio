@@ -3,15 +3,21 @@ import { SiteHeader } from "@/components/site-header";
 import { demoMovies, type Movie } from "@/lib/catalog";
 import { cachedMovies, reviewStats } from "@/lib/data";
 import { rankExternalMovies, rankMovies } from "@/lib/ranking";
-import { getMovie, searchCatalog } from "@/lib/providers";
+import { getMovie, getMultiYearRankingCandidates, searchCatalog } from "@/lib/providers";
 import { movieHref } from "@/lib/movie-links";
+import styles from "./rankings.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function RankingsPage() {
-  const result = await searchCatalog({});
+  const [result, multiYearResult] = await Promise.all([searchCatalog({}), getMultiYearRankingCandidates()]);
   const tmdbMovies = result.source === "tmdb" ? result.movies : [];
   const external = rankExternalMovies(tmdbMovies);
+  const multiYear = rankExternalMovies(multiYearResult.movies);
+  const multiYearYears = multiYearResult.movies.map(movie => movie.year);
+  const multiYearSpan = multiYearYears.length
+    ? `${Math.min(...multiYearYears)}~${Math.max(...multiYearYears)}년 작품`
+    : "여러 해의 작품";
   const usingCachedMovies = result.source === "tmdb" && Boolean(result.error);
 
   let ranked: ReturnType<typeof rankMovies> = [];
@@ -37,11 +43,12 @@ export default async function RankingsPage() {
     <div className="page-heading">
       <p className="section-kicker">MOVIE RANKINGS</p>
       <h1>영화 순위</h1>
-      <p>어떤 기준이 궁금한가요? TMDB 이용자 평가와 이 사이트 이용자 평가를 따로 보여드립니다.</p>
+      <p>지금 인기 있는 영화, 여러 해의 높은 평가 영화, 이 사이트 이용자 평가를 각각 살펴보세요.</p>
     </div>
 
-    <nav className="compact-links" aria-label="순위 종류 바로가기">
+    <nav className={`compact-links ${styles.rankingNav}`} aria-label="순위 종류 바로가기">
       <a href="#tmdb-ranking">TMDB 평가 순위 <span>10점 만점 · {result.source === "demo" ? "연결 후 표시" : usingCachedMovies ? "보관된 영화에서 선정" : "인기 영화에서 선정"}</span></a>
+      <a href="#multi-year-ranking">역대 영화 추천 <span>{multiYearSpan} · TMDB 평가</span></a>
       <a href="#community-ranking">사이트 이용자 순위 <span>5점 만점 · 이곳에 남긴 평가</span></a>
     </nav>
     <div className="source-bar">
@@ -63,6 +70,18 @@ export default async function RankingsPage() {
         <div className="rank-score"><strong>{item.score.toFixed(2)}</strong><span>보정 점수 / 10 · {item.votes.toLocaleString("ko-KR")}표</span></div>
       </Link>)}</div> : <div className="empty-panel" role="status"><h2>TMDB 평가 순위를 표시할 수 없습니다</h2><p>{result.source === "demo" ? "TMDB 영화 정보가 제공되면 이곳에 평가 순위가 나타납니다." : usingCachedMovies ? "보관된 목록에는 20표 이상 평가된 영화가 없습니다." : "현재 인기 영화 목록에는 20표 이상 평가된 영화가 없습니다."}</p><Link href="/search" className="outline-button">영화 둘러보기</Link></div>}
       <div className="method-panel"><h2>이 점수는 어떻게 계산하나요?</h2><p>TMDB 평점은 10점 만점입니다. 투표가 적은 영화가 과도하게 상위에 오르지 않도록 기준 점수 6.5점과 200표의 가중치를 적용합니다. 위 숫자는 TMDB 원평점이 아니라 이 사이트에서 계산한 보정 점수입니다.</p></div>
+    </section>
+
+    <section aria-labelledby="multi-year-ranking">
+      <div className="section-head"><div><p className="section-kicker">ALL-TIME PICKS</p><h2 id="multi-year-ranking">역대 영화 추천 Top 10</h2></div></div>
+      <p className="section-desc">개봉 연도 제한 없이 여러 시대의 영화를 같은 기준으로 비교합니다. {multiYearResult.candidateCount ? `TMDB 평점 상위 목록의 ${multiYearResult.pagesFetched}개 페이지에서 가져온 ${multiYearResult.candidateCount}편을 후보로 ` : "TMDB 평점 상위 목록을 후보로 "}평점과 투표 수를 보정해 최대 10편을 보여드립니다.</p>
+      {multiYearResult.error ? <div className="inline-info" role="status">{multiYearResult.error}</div> : null}
+      {multiYear.length ? <div className="rank-list">{multiYear.map((item, index) => <Link href={movieHref(item.movie.id)} className="rank-row" key={item.movie.id}>
+        <span className="rank-number">{String(index + 1).padStart(2, "0")}</span>
+        <div><h2>{item.movie.title}</h2><p>{item.movie.year || "연도 미상"}{item.movie.country !== "국가 미확인" ? " · " + item.movie.country : ""}{item.movie.genres.length ? " · " + item.movie.genres.join(" · ") : ""}</p></div>
+        <div className="rank-score"><strong>{item.score.toFixed(2)}</strong><span>보정 점수 / 10 · {item.votes.toLocaleString("ko-KR")}표</span></div>
+      </Link>)}</div> : <div className="empty-panel" role="status"><h2>역대 추천 순위를 표시할 수 없습니다</h2><p>TMDB의 평점 상위 영화 정보를 불러올 수 있을 때 순위를 보여드립니다.</p><Link href="/search" className="outline-button">영화 둘러보기</Link></div>}
+      <div className="method-panel"><h2>이 순위는 어떻게 고르나요?</h2><p>TMDB의 평점 상위 목록에서 개봉 연도 제한 없이 후보를 가져온 뒤, 평점과 투표 수에 기존 보정 점수(기준 6.5점·200표)를 적용합니다. TMDB 목록은 200표 이상 받은 영화 중 다큐멘터리와 TV 영화를 제외합니다.</p><p>조회한 후보를 비교한 추천 순위이며, TMDB의 모든 영화를 전수 계산한 결과는 아닙니다. 이 사이트 평점과 박스오피스 관객수는 합산하지 않습니다.</p></div>
     </section>
 
     <section aria-labelledby="community-ranking">

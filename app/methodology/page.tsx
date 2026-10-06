@@ -5,7 +5,7 @@ import styles from "../explain.module.css";
 
 export const metadata: Metadata = {
   title: "추천 기준 | CINEINDEX",
-  description: "CINEINDEX의 TMDB 평점 순위, 사이트 이용자 순위, 개인 추천 점수 계산 방식을 설명합니다.",
+  description: "CINEINDEX의 TMDB 평가 순위, 역대 영화 추천, 사이트 이용자 순위, 개인 추천 점수 계산 방식을 설명합니다.",
 };
 
 export default function MethodologyPage() {
@@ -15,11 +15,12 @@ export default function MethodologyPage() {
       <div className="page-heading">
         <p className="section-kicker">HOW WE RANK</p>
         <h1>추천 기준</h1>
-        <p className={styles.lead}>CINEINDEX에는 서로 다른 세 가지 순위가 있습니다. 각 점수의 출처와 계산 방식을 구분해서 보여드립니다.</p>
+        <p className={styles.lead}>CINEINDEX는 서로 다른 후보와 점수 기준으로 영화 순위와 개인 추천을 보여드립니다. 각 기준의 출처와 계산 방식을 구분해 설명합니다.</p>
       </div>
 
       <nav className={styles.jumpLinks} aria-label="이 페이지 목차">
         <a href="#tmdb">TMDB 평점 순위</a>
+        <a href="#multi-year">역대 영화 추천</a>
         <a href="#community">사이트 이용자 순위</a>
         <a href="#personal">나를 위한 추천</a>
         <a href="#box-office">박스오피스</a>
@@ -33,8 +34,15 @@ export default function MethodologyPage() {
         <p>200표와 6.5점은 CINEINDEX가 정한 기준값입니다. 화면에 표시되는 보정 점수는 TMDB가 제공한 원래 평점과 다릅니다.</p>
       </section>
 
+      <section className={styles.section} id="multi-year">
+        <p className={styles.kicker}>02 / ALL-TIME PICKS</p>
+        <h2>역대 영화 추천 Top 10</h2>
+        <p>여러 해에 걸친 영화를 함께 추천하기 위해 TMDB의 평점 상위 영화 목록 첫 3페이지에서 최대 약 60편을 후보로 가져옵니다. 개봉 연도 필터를 두지 않아 예전 작품과 최근작이 모두 후보가 될 수 있습니다. TMDB가 제공하는 이 목록은 200표 이상 받은 영화 중 다큐멘터리와 TV 영화를 제외합니다. 후보에 위의 TMDB 보정 점수(기준 6.5점·200표)를 적용해 최대 10편을 보여드립니다.</p>
+        <p>조회한 후보를 비교한 추천 순위이며, TMDB의 모든 영화를 전수 계산한 역대 순위는 아닙니다. 사이트 이용자 평점과 박스오피스 관객 수는 합산하지 않습니다.</p>
+      </section>
+
       <section className={styles.section} id="community">
-        <p className={styles.kicker}>02 / COMMUNITY RATING</p>
+        <p className={styles.kicker}>03 / COMMUNITY RATING</p>
         <h2>사이트 이용자 순위</h2>
         <p>CINEINDEX 이용자가 직접 남긴 영화별 평점을 사용합니다. 5점 만점 평균에 3.5점, 5명분의 기준값을 더해 평가 인원이 적을 때의 점수 변동을 줄입니다. 평가가 늘수록 실제 평균이 더 크게 반영됩니다.</p>
         <div className={styles.formula}>보정 점수 (5점 만점) = (평가 인원 × 이용자 평균 평점 + 5 × 3.5) ÷ (평가 인원 + 5)</div>
@@ -42,7 +50,7 @@ export default function MethodologyPage() {
       </section>
 
       <section className={styles.section} id="personal">
-        <p className={styles.kicker}>03 / FOR YOU</p>
+        <p className={styles.kicker}>04 / FOR YOU</p>
         <h2>나를 위한 추천</h2>
         <p>로그인한 이용자의 즐겨찾기와 높은 평점(5점 만점에 3.5점 이상)을 장르 선호로 반영합니다. 이미 즐겨찾기나 평가를 남긴 영화는 추천 목록에서 제외합니다.</p>
         <div className={styles.grid}>
@@ -53,9 +61,9 @@ export default function MethodologyPage() {
       </section>
 
       <section className={styles.section} id="box-office">
-        <p className={styles.kicker}>04 / THEATRE AUDIENCE</p>
+        <p className={styles.kicker}>05 / THEATRE AUDIENCE</p>
         <h2>박스오피스는 별도 순위입니다</h2>
-        <p>일별 박스오피스 Top 10은 영화관입장권통합전산망(KOBIS)이 제공한 순위와 관객 수를 해당 집계 날짜 그대로 보여줍니다. 현재 관객 수는 위 세 가지 추천 점수에 포함하지 않습니다.</p>
+        <p>일별 박스오피스 Top 10은 영화관입장권통합전산망(KOBIS)이 제공한 순위와 관객 수를 해당 집계 날짜 그대로 보여줍니다. 관객 수는 위 순위와 추천 점수에 포함하지 않습니다.</p>
         <p>집계 날짜에 따라 순위가 달라지며, 일별 박스오피스는 실시간 상영 현황이 아닙니다.</p>
       </section>
 

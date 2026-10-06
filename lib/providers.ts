@@ -121,6 +121,26 @@ export async function fetchTmdbSyncBatch():Promise<Movie[]>{
   const all=[...nowPlaying.results,...pages.flatMap(page=>page.results)];
   return [...new Map(all.filter(movie=>movie.adult!==true).map(movie=>[movie.id,fromTmdb(movie)])).values()];
 }
+// TMDB's top-rated list spans release years. A few pages provide a bounded
+// candidate sample, rather than a catalog-wide ranking.
+const multiYearRankingPages=[1,2,3] as const;
+export async function getMultiYearRankingCandidates():Promise<{movies:Movie[];candidateCount:number;pagesFetched:number;source:"tmdb"|"unavailable";error?:string}>{
+  const unavailable={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable" as const,error:"TMDB의 여러 연도 평가 후보를 지금 불러올 수 없습니다."};
+  if(!tmdbReady())return unavailable;
+  try{
+    if(!await withinPublicLimit("ranking-multi-year",60,600))return unavailable;
+    const results=await Promise.allSettled(multiYearRankingPages.map(page=>tmdb<{results:TmdbSummary[]}>("/movie/top_rated",{page:String(page)})));
+    const fulfilled=results.filter((result):result is PromiseFulfilledResult<{results:TmdbSummary[]}>=>result.status==="fulfilled"&&Array.isArray(result.value.results));
+    if(!fulfilled.length)return unavailable;
+    const currentYear=new Date().getUTCFullYear();
+    const movies=[...new Map(fulfilled.flatMap(result=>result.value.results)
+      .filter(movie=>movie.adult!==true&&Number.isInteger(movie.id)&&movie.id>0)
+      .map(movie=>fromTmdb(movie))
+      .filter(movie=>movie.year>0&&movie.year<=currentYear)
+      .map(movie=>[movie.id,movie] as const)).values()];
+    return {movies,candidateCount:movies.length,pagesFetched:fulfilled.length,source:"tmdb",...(fulfilled.length<multiYearRankingPages.length?{error:"TMDB 평가 후보 일부를 불러오지 못해 조회한 결과만 표시합니다."}:{})};
+  }catch{return unavailable;}
+}
 export type BoxOfficeEntry={movieCode:string;rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};
 export type KobisMovieDetail={
   movieCode:string;title:string;englishTitle:string;productionYear:string;releaseDate:string;
