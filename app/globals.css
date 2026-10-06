@@ -1125,12 +1125,6 @@ button,input {
 .date-filter .date-picker-button {
   min-height:42px
 }
-.date-filter-hint {
-  flex-basis:100%;
-  color:#aeb1b8;
-  font-size:12px;
-  margin:2px 0 0
-}
 .date-filter button:disabled {
   opacity:.65;
   cursor:wait

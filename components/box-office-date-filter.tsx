@@ -25,6 +25,5 @@ export function BoxOfficeDateFilter({selectedDate,latestDate}:Props){
     </div>
     <button className="outline-button date-picker-button" type="button" onClick={openCalendar} aria-label="달력에서 날짜 선택"><CalendarDays size={17}/> 날짜 선택</button>
     <button className="solid-button" type="submit" disabled={loading}>{loading?"조회 중…":"조회"}</button>
-    <p className="date-filter-hint">어제까지 조회할 수 있습니다.</p>
   </form>;
 }
