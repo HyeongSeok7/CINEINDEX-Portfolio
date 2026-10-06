@@ -27,7 +27,7 @@ export default async function RankingsPage() {
     <div className="page-heading">
       <p className="section-kicker">MOVIE RANKINGS</p>
       <h1>영화 순위</h1>
-      <p>지금 인기 있는 영화, 여러 해의 높은 평가 영화, 이 사이트 이용자 평가를 각각 살펴보세요.</p>
+      <p>지금 인기 있는 영화, 여러 해의 높은 평가 영화, 이 사이트 이용자 평가를 각각 살펴보세요. 각 순위의 자세히 보기에서 장르별 최대 100위도 확인할 수 있습니다.</p>
     </div>
 
     <nav className={`compact-links ${styles.rankingNav}`} aria-label="순위 종류 바로가기">

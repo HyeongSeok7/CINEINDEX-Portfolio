@@ -1,5 +1,6 @@
 import type { Movie } from "./catalog";
 import { bayesianScore, type ReviewStat } from "./ranking";
+import { rankingGenreNames } from "./ranking-genres";
 import { getPool } from "./pg";
 
 export type Review = {
@@ -81,6 +82,68 @@ export async function reviewStats(): Promise<Map<string, ReviewStat>> {
     const count = Number(row.count);
     return [row.movieId, {movieId:row.movieId,count,average:row.average,score:bayesianScore(row.average/2,count)}];
   }));
+}
+
+export type ReviewedGenreMovies = {
+  movies: Movie[];
+  stats: Map<string, ReviewStat>;
+  ratedMovieCount: number;
+  unavailableCount: number;
+  missingIds: string[];
+};
+
+// Select from every actively reviewed title before taking the top 100. A
+// genre-filtered slice of the global top 100 would omit valid genre entries.
+// Older reviews without cached metadata are returned separately for bounded
+// provider hydration by the ranking loader (avoiding a data/providers cycle).
+export async function reviewedMoviesByGenre(genreName: string): Promise<ReviewedGenreMovies> {
+  const acceptedNames = rankingGenreNames(genreName);
+  if (!acceptedNames.length) throw new Error("UNSUPPORTED_RANKING_GENRE");
+  type RankedRow = { payload: Movie; movieId: string; reviewCount: number; average: number; ratedMovieCount: number };
+  type MissingRow = { movieId: string; reviewCount: number; average: number; unavailableCount: number };
+  const scored = `WITH scored AS (
+    SELECT movie_id, COUNT(*)::int AS review_count, AVG(rating)::float8 AS average,
+      (SUM(rating)::float8 / 2 + 17.5) / (COUNT(*) + 5) AS score
+    FROM reviews WHERE deleted_at IS NULL GROUP BY movie_id
+  )`;
+  const [matched, missing] = await Promise.all([
+    getPool().query<RankedRow>(`${scored}
+      SELECT movie_cache.payload, scored.movie_id AS "movieId",
+        scored.review_count AS "reviewCount", scored.average,
+        COUNT(*) OVER()::int AS "ratedMovieCount"
+      FROM scored JOIN movie_cache ON movie_cache.id = scored.movie_id
+      WHERE CASE WHEN jsonb_typeof(movie_cache.payload->'genres') = 'array'
+        THEN jsonb_array_length(movie_cache.payload->'genres') > 0
+          AND (movie_cache.payload->'genres') ?| $1::text[]
+        ELSE false END
+      ORDER BY scored.score DESC, scored.review_count DESC,
+        movie_cache.payload->>'title' ASC, scored.movie_id ASC LIMIT 220`, [acceptedNames]),
+    getPool().query<MissingRow>(`${scored}
+      SELECT scored.movie_id AS "movieId", scored.review_count AS "reviewCount",
+        scored.average, COUNT(*) OVER()::int AS "unavailableCount"
+      FROM scored LEFT JOIN movie_cache ON movie_cache.id = scored.movie_id
+      WHERE movie_cache.id IS NULL
+        OR CASE WHEN jsonb_typeof(movie_cache.payload->'genres') = 'array'
+          THEN jsonb_array_length(movie_cache.payload->'genres') = 0
+          ELSE true END
+      ORDER BY scored.score DESC, scored.review_count DESC, scored.movie_id ASC LIMIT 120`),
+  ]);
+  const stats = new Map<string, ReviewStat>();
+  for (const row of [...matched.rows, ...missing.rows]) {
+    stats.set(row.movieId, {
+      movieId: row.movieId,
+      count: row.reviewCount,
+      average: row.average,
+      score: bayesianScore(row.average / 2, row.reviewCount),
+    });
+  }
+  return {
+    movies: matched.rows.map(row => row.payload),
+    stats,
+    ratedMovieCount: matched.rows[0]?.ratedMovieCount ?? 0,
+    unavailableCount: missing.rows[0]?.unavailableCount ?? 0,
+    missingIds: missing.rows.map(row => row.movieId),
+  };
 }
 const reviewColumns = 'id,movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,created_at AS "createdAt",updated_at AS "updatedAt"';
 export async function movieReviews(movieId:string):Promise<Review[]> {

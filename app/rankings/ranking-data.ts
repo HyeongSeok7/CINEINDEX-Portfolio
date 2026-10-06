@@ -1,15 +1,16 @@
 import type { Movie } from "@/lib/catalog";
-import { cachedMoviesByIds, reviewStats } from "@/lib/data";
+import { cacheReviewedMovie, cachedMoviesByIds, reviewedMoviesByGenre, reviewStats } from "@/lib/data";
 import { rankExternalMovies, rankMovies, type RankedMovie } from "@/lib/ranking";
+import { movieMatchesRankingGenre } from "@/lib/ranking-genres";
 import { getMovie, getMultiYearRankingCandidates, getPopularRankingCandidates } from "@/lib/providers";
 
-export async function loadPopularRanking() {
-  const result = await getPopularRankingCandidates();
+export async function loadPopularRanking(genreId?: number) {
+  const result = await getPopularRankingCandidates(genreId);
   return { result, ranked: rankExternalMovies(result.movies, 100) };
 }
 
-export async function loadAllTimeRanking() {
-  const result = await getMultiYearRankingCandidates();
+export async function loadAllTimeRanking(genreId?: number) {
+  const result = await getMultiYearRankingCandidates(genreId);
   return { result, ranked: rankExternalMovies(result.movies, 100) };
 }
 
@@ -35,8 +36,41 @@ export type CommunityRankingResult = {
   error: boolean;
 };
 
-export async function loadCommunityRanking(): Promise<CommunityRankingResult> {
+export async function loadCommunityRanking(genreName?: string): Promise<CommunityRankingResult> {
   try {
+    if (genreName) {
+      const selected = await reviewedMoviesByGenre(genreName);
+      const byId = new Map(selected.movies.map(movie => [movie.id, movie]));
+      let confirmedUnknownCount = selected.unavailableCount;
+      let hydratedGenreCount = 0;
+      // Older reviews can predate the movie cache. Resolve a bounded group of
+      // those titles before filtering so a genre rank is not just a subset of
+      // the global top 100.
+      for (let index = 0; index < selected.missingIds.length; index += 12) {
+        const batch = await Promise.allSettled(selected.missingIds.slice(index, index + 12).map(id => getMovie(id)));
+        const recovered: Movie[] = [];
+        for (const outcome of batch) {
+          const movie = outcome.status === "fulfilled" ? outcome.value : null;
+          if (!movie?.genres.length) continue;
+          recovered.push(movie);
+          confirmedUnknownCount--;
+          if (!movieMatchesRankingGenre(movie, { name: genreName })) continue;
+          byId.set(movie.id, movie);
+          hydratedGenreCount++;
+        }
+        // Avoid re-fetching the same legacy reviews for each genre visit.
+        await Promise.allSettled(recovered.map(movie => cacheReviewedMovie(movie)));
+      }
+      const ranked = rankMovies([...byId.values()], selected.stats).slice(0, 100);
+      return {
+        ranked,
+        hasRatings: selected.ratedMovieCount + hydratedGenreCount > 0,
+        ratedMovieCount: selected.ratedMovieCount + hydratedGenreCount,
+        candidateCount: ranked.length,
+        unavailableCount: confirmedUnknownCount,
+        error: false,
+      };
+    }
     const stats = await reviewStats();
     const candidateIds = [...stats.values()]
       .sort((a, b) => b.score - a.score || b.count - a.count || a.movieId.localeCompare(b.movieId))

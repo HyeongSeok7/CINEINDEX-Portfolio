@@ -12,6 +12,34 @@
   color: #e8ac63;
 }
 
+.genreFilter {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 18px;
+  border: 1px solid #3b404b;
+  background: #151922;
+}
+
+.genreFilter > div {
+  flex: 1 1 210px;
+  max-width: 340px;
+}
+
+.genreFilter label {
+  display: block;
+  margin-bottom: 7px;
+  color: #b6b6b9;
+  font-size: 13px;
+}
+
+.genreFilter button,
+.genreFilter a {
+  flex: 0 0 auto;
+}
+
 .rankingSectionHead {
   gap: 16px;
 }
@@ -90,5 +118,12 @@
   .rankingSectionHead {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .genreFilter > div {
+    max-width: none;
+    flex-basis: 100%;
   }
 }

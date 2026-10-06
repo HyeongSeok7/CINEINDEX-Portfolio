@@ -24,7 +24,7 @@ export default function SourcesPage() {
           <p className={styles.sourceLabel}>TMDB</p>
           <h2>영화 정보와 외부 평점</h2>
           <p>제목, 줄거리, 포스터, 장르, 제작 국가, 개봉 연도, TMDB 평균 평점과 투표 수를 TMDB API에서 가져옵니다. 검색 및 영화 상세 화면에도 TMDB를 사용합니다. 관람 등급은 한국 출시 정보가 제공될 때만 표시합니다.</p>
-          <p>TMDB 평가 순위는 인기 영화 목록, 역대 영화 추천은 평점 상위 영화 목록을 후보로 사용합니다. 두 순위 모두 먼저 6페이지(최대 약 120편)를 조회하고, 순위에 넣을 수 있는 영화가 100편보다 적으면 최대 10페이지(약 200편)까지 추가 조회합니다. 메인 순위에는 Top 10, 각 상세 순위에는 최대 100위를 표시하며, 실제 조회 페이지와 후보 수를 화면에 밝힙니다. TMDB 평점 상위 목록은 200표 이상 받은 영화에서 다큐멘터리와 TV 영화를 제외합니다. 어느 순위도 전체 영화를 전수 비교한 결과는 아닙니다.</p>
+          <p>TMDB 평가 순위는 인기 영화 목록, 역대 영화 추천은 평점 상위 영화 목록을 후보로 사용합니다. 두 순위 모두 먼저 6페이지(최대 약 120편)를 조회하고, 순위에 넣을 수 있는 영화가 100편보다 적으면 최대 10페이지(약 200편)까지 추가 조회합니다. 메인 순위에는 장르 제한 없는 Top 10, 각 상세 순위에는 전체 또는 선택 장르의 결과를 최대 100위까지 표시합니다. 장르를 고르면 TMDB 영화 탐색 API에서 인기순 또는 평점순으로 해당 장르의 후보를 별도로 조회합니다. 장르별 후보도 최대 10페이지(약 200편)까지이며, 실제 조회 페이지와 후보 수를 화면에 밝힙니다. 평점 상위 순위와 그 장르별 목록에는 200표 이상·단편 제외 조건을 적용합니다. 다큐멘터리는 전체 평점 상위 순위에서 제외하지만 해당 장르를 직접 고르면 포함합니다. TV 영화 장르도 선택할 수 있습니다. 어느 순위도 전체 영화를 전수 비교한 결과는 아닙니다.</p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/discover-movie" target="_blank" rel="noopener noreferrer">TMDB 영화 탐색 API 안내</a></p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/movie-top-rated-list" target="_blank" rel="noopener noreferrer">TMDB 평점 상위 영화 목록 API 안내</a></p>
         </section>
@@ -39,7 +39,7 @@ export default function SourcesPage() {
         <section className={styles.card}>
           <p className={styles.sourceLabel}>CINEINDEX</p>
           <h2>사이트 이용자 기록</h2>
-          <p>회원이 직접 남긴 평점과 리뷰, 즐겨찾기는 CINEINDEX 데이터베이스에 보관합니다. 사이트 이용자 순위와 개인 추천은 이 기록을 바탕으로 계산하며, 외부 제공처의 평가와 별도로 표시합니다.</p>
+          <p>회원이 직접 남긴 평점과 리뷰, 즐겨찾기는 CINEINDEX 데이터베이스에 보관합니다. 사이트 이용자 순위와 개인 추천은 이 기록을 바탕으로 계산하며, 외부 제공처의 평가와 별도로 표시합니다. 상세 순위에서 장르를 고르면 평가받고 장르 정보를 확인할 수 있는 작품 중 그 장르에 속하는 영화만 비교합니다. 평가나 확인 가능한 영화 정보가 적으면 100위 전에 목록이 끝납니다.</p>
           <p><Link className={styles.textLink} href="/methodology">추천 점수 계산 방식</Link></p>
         </section>
 

@@ -3,10 +3,13 @@ import { cachedMovie, cachedMovies, withinWriteLimit } from "./data";
 import { withinPublicLimit } from "./public-limit";
 import { kobisCodeFromId } from "./movie-links";
 import { rankExternalMovies } from "./ranking";
+import { getRankingGenre, movieMatchesRankingGenre, rankingGenres } from "./ranking-genres";
 import { unstable_cache } from "next/cache";
 
+export { getRankingGenre, rankingGenres } from "./ranking-genres";
+
 const API = "https://api.themoviedb.org/3";
-const genreNames:Record<number,string>={28:"액션",12:"모험",16:"애니메이션",35:"코미디",80:"범죄",99:"다큐멘터리",18:"드라마",10751:"가족",14:"판타지",36:"역사",27:"공포",10402:"음악",9648:"미스터리",10749:"로맨스",878:"SF",53:"스릴러",10752:"전쟁",37:"서부"};
+const genreNames:Record<number,string>=Object.fromEntries(rankingGenres.map(genre=>[genre.id,genre.name]));
 const countryNames:Record<string,string>={KR:"한국",US:"미국",JP:"일본",FR:"프랑스",GB:"영국",CA:"캐나다",DE:"독일",CN:"중국",IN:"인도"};
 const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(genreNames).map(([id,name])=>[name,Number(id)]));
 const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
@@ -127,11 +130,14 @@ export type RankingCandidatesResult={movies:Movie[];candidateCount:number;pagesF
 type RankingCandidateKind="popular"|"multi-year";
 type TmdbRankingPage={results:TmdbSummary[];total_pages?:number};
 
-// Both the Top 10 preview and the Top 100 page use these same cached candidate
-// sets, so their first ten positions cannot drift between page views. TMDB's
-// endpoints are sampled in bounded batches; this is not a catalog-wide ranking.
-async function fetchRankingCandidates(kind:RankingCandidateKind):Promise<RankingCandidatesResult>{
+// The unfiltered Top 10 preview and Top 100 page share candidate sets. Genre
+// pages have their own cached pools, so selecting a genre searches that genre
+// instead of filtering the unfiltered Top 100. Every pool is bounded and is
+// not a catalog-wide ranking.
+async function fetchRankingCandidates(kind:RankingCandidateKind,genreId?:number):Promise<RankingCandidatesResult>{
   const movies=new Map<string,Movie>();
+  const genre=genreId===undefined?null:getRankingGenre(genreId);
+  if(genreId!==undefined&&!genre)throw new Error("UNSUPPORTED_RANKING_GENRE");
   const currentYear=new Date().getUTCFullYear();
   let pagesFetched=0;
   let pagesFailed=0;
@@ -140,9 +146,20 @@ async function fetchRankingCandidates(kind:RankingCandidateKind):Promise<Ranking
     if(rankExternalMovies([...movies.values()],100).length>=100)break;
     const pageNumbers=Array.from({length:Math.max(0,Math.min(end,lastPage)-start+1)},(_,index)=>start+index);
     if(!pageNumbers.length)break;
-    const results=await Promise.allSettled(pageNumbers.map(page=>kind==="popular"
-      ?tmdb<TmdbRankingPage>("/discover/movie",{region:"KR",include_adult:"false",sort_by:"popularity.desc",page:String(page)})
-      :tmdb<TmdbRankingPage>("/movie/top_rated",{page:String(page)})));
+    const results=await Promise.allSettled(pageNumbers.map(page=>{
+      if(kind==="popular")return tmdb<TmdbRankingPage>("/discover/movie",{
+        region:"KR",include_adult:"false",sort_by:"popularity.desc",page:String(page),
+        ...(genre?{with_genres:String(genre.id)}:{}),
+      });
+      if(!genre)return tmdb<TmdbRankingPage>("/movie/top_rated",{page:String(page)});
+      // TMDB's top-rated equivalent is Discover by average with >=200 votes.
+      // Documentary is an explicit genre choice, so it cannot be excluded there.
+      return tmdb<TmdbRankingPage>("/discover/movie",{
+        include_adult:"false",include_video:"false",sort_by:"vote_average.desc",
+        "vote_count.gte":"200",without_genres:genre.id===99?"10755":"99,10755",
+        with_genres:String(genre.id),page:String(page),
+      });
+    }));
     for(const result of results){
       if(result.status!=="fulfilled"||!Array.isArray(result.value.results)){
         pagesFailed++;
@@ -154,6 +171,7 @@ async function fetchRankingCandidates(kind:RankingCandidateKind):Promise<Ranking
       for(const summary of result.value.results){
         if(summary.adult===true||!Number.isInteger(summary.id)||summary.id<=0)continue;
         const movie=fromTmdb(summary);
+        if(!movieMatchesRankingGenre(movie,genre))continue;
         if(kind==="multi-year"&&(movie.year<=0||movie.year>currentYear))continue;
         movies.set(movie.id,movie);
       }
@@ -168,12 +186,16 @@ async function fetchRankingCandidates(kind:RankingCandidateKind):Promise<Ranking
 // the preview and detailed list identical while avoiding repeated fan-out.
 const popularRankingCandidates=unstable_cache(()=>fetchRankingCandidates("popular"),["ranking-popular-candidates-v1"],{revalidate:900});
 const multiYearRankingCandidates=unstable_cache(()=>fetchRankingCandidates("multi-year"),["ranking-multi-year-candidates-v2"],{revalidate:900});
+const popularGenreRankingCandidates=unstable_cache((genreId:number)=>fetchRankingCandidates("popular",genreId),["ranking-popular-genre-candidates-v1"],{revalidate:900});
+const multiYearGenreRankingCandidates=unstable_cache((genreId:number)=>fetchRankingCandidates("multi-year",genreId),["ranking-multi-year-genre-candidates-v1"],{revalidate:900});
 
-export async function getPopularRankingCandidates():Promise<RankingCandidatesResult>{
+export async function getPopularRankingCandidates(genreId?:number):Promise<RankingCandidatesResult>{
+  const genre=genreId===undefined?null:getRankingGenre(genreId);
+  if(genreId!==undefined&&!genre)return {movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"지원하지 않는 장르입니다."};
   const unavailable:RankingCandidatesResult={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"TMDB 인기 영화 평가 후보를 지금 불러올 수 없습니다."};
   const fallback=async():Promise<RankingCandidatesResult>=>{
     try{
-      const movies=(await cachedMovies(true)).filter(movie=>movie.source==="tmdb");
+      const movies=(await cachedMovies(true)).filter(movie=>movie.source==="tmdb"&&movieMatchesRankingGenre(movie,genre));
       if(movies.length)return {movies,candidateCount:movies.length,pagesFetched:0,source:"tmdb",error:"TMDB의 최신 인기 목록을 불러오지 못해 보관된 영화 정보로 계산했습니다."};
     }catch{}
     return unavailable;
@@ -181,15 +203,17 @@ export async function getPopularRankingCandidates():Promise<RankingCandidatesRes
   if(!tmdbReady())return fallback();
   try{
     if(!await withinPublicLimit("ranking-popular",60,600))return fallback();
-    return await popularRankingCandidates();
+    return genre?await popularGenreRankingCandidates(genre.id):await popularRankingCandidates();
   }catch{return fallback();}
 }
-export async function getMultiYearRankingCandidates():Promise<RankingCandidatesResult>{
+export async function getMultiYearRankingCandidates(genreId?:number):Promise<RankingCandidatesResult>{
+  const genre=genreId===undefined?null:getRankingGenre(genreId);
+  if(genreId!==undefined&&!genre)return {movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"지원하지 않는 장르입니다."};
   const unavailable:RankingCandidatesResult={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"TMDB의 여러 연도 평가 후보를 지금 불러올 수 없습니다."};
   if(!tmdbReady())return unavailable;
   try{
     if(!await withinPublicLimit("ranking-multi-year",60,600))return unavailable;
-    return await multiYearRankingCandidates();
+    return genre?await multiYearGenreRankingCandidates(genre.id):await multiYearRankingCandidates();
   }catch{return unavailable;}
 }
 export type BoxOfficeEntry={movieCode:string;rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};
