@@ -23,6 +23,23 @@ export async function cachedMovie(id: string, includeStale = false): Promise<Mov
     "SELECT payload FROM movie_cache WHERE id=$1 AND expires_at > $2", [id, cutoff]);
   return result.rows[0]?.payload ?? null;
 }
+export async function cachedMoviesByIds(ids: string[], includeStale = false): Promise<Movie[]> {
+  const uniqueIds = [...new Set(ids)].slice(0, 100);
+  if (!uniqueIds.length) return [];
+  const cutoff = includeStale ? now() - 14 * 86400 : now();
+  const result = await getPool().query<{ payload: Movie }>(
+    `SELECT payload FROM movie_cache WHERE id=ANY($1::text[])
+      AND (expires_at > $2 OR ($3::boolean AND EXISTS (
+        SELECT 1 FROM reviews WHERE reviews.movie_id=movie_cache.id AND reviews.deleted_at IS NULL)))`,
+    [uniqueIds, cutoff, includeStale]);
+  return result.rows.map(row => row.payload);
+}
+export async function cacheReviewedMovie(movie: Movie): Promise<void> {
+  const timestamp = now();
+  await getPool().query(
+    "INSERT INTO movie_cache (id,payload,updated_at,expires_at) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at",
+    [movie.id, JSON.stringify(movie), timestamp, timestamp + 7 * 86400]);
+}
 export async function cacheMovies(movies: Movie[]) {
   const client = await getPool().connect();
   const timestamp = now();
@@ -31,7 +48,7 @@ export async function cacheMovies(movies: Movie[]) {
     for (const movie of movies) await client.query(
       "INSERT INTO movie_cache (id,payload,updated_at,expires_at) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at",
       [movie.id, JSON.stringify(movie), timestamp, timestamp + 7 * 86400]);
-    await client.query("DELETE FROM movie_cache WHERE expires_at < $1", [timestamp - 14 * 86400]);
+    await client.query("DELETE FROM movie_cache WHERE expires_at < $1 AND NOT EXISTS (SELECT 1 FROM reviews WHERE reviews.movie_id=movie_cache.id AND reviews.deleted_at IS NULL)", [timestamp - 14 * 86400]);
     await client.query("DELETE FROM api_rate_limits WHERE window_start < $1", [timestamp - 86400]);
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; }

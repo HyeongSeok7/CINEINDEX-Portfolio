@@ -2,6 +2,8 @@ import { demoMovie, demoMovies, filterMovies, type Movie } from "./catalog";
 import { cachedMovie, cachedMovies, withinWriteLimit } from "./data";
 import { withinPublicLimit } from "./public-limit";
 import { kobisCodeFromId } from "./movie-links";
+import { rankExternalMovies } from "./ranking";
+import { unstable_cache } from "next/cache";
 
 const API = "https://api.themoviedb.org/3";
 const genreNames:Record<number,string>={28:"액션",12:"모험",16:"애니메이션",35:"코미디",80:"범죄",99:"다큐멘터리",18:"드라마",10751:"가족",14:"판타지",36:"역사",27:"공포",10402:"음악",9648:"미스터리",10749:"로맨스",878:"SF",53:"스릴러",10752:"전쟁",37:"서부"};
@@ -121,24 +123,73 @@ export async function fetchTmdbSyncBatch():Promise<Movie[]>{
   const all=[...nowPlaying.results,...pages.flatMap(page=>page.results)];
   return [...new Map(all.filter(movie=>movie.adult!==true).map(movie=>[movie.id,fromTmdb(movie)])).values()];
 }
-// TMDB's top-rated list spans release years. A few pages provide a bounded
-// candidate sample, rather than a catalog-wide ranking.
-const multiYearRankingPages=[1,2,3] as const;
-export async function getMultiYearRankingCandidates():Promise<{movies:Movie[];candidateCount:number;pagesFetched:number;source:"tmdb"|"unavailable";error?:string}>{
-  const unavailable={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable" as const,error:"TMDB의 여러 연도 평가 후보를 지금 불러올 수 없습니다."};
+export type RankingCandidatesResult={movies:Movie[];candidateCount:number;pagesFetched:number;source:"tmdb"|"unavailable";error?:string};
+type RankingCandidateKind="popular"|"multi-year";
+type TmdbRankingPage={results:TmdbSummary[];total_pages?:number};
+
+// Both the Top 10 preview and the Top 100 page use these same cached candidate
+// sets, so their first ten positions cannot drift between page views. TMDB's
+// endpoints are sampled in bounded batches; this is not a catalog-wide ranking.
+async function fetchRankingCandidates(kind:RankingCandidateKind):Promise<RankingCandidatesResult>{
+  const movies=new Map<string,Movie>();
+  const currentYear=new Date().getUTCFullYear();
+  let pagesFetched=0;
+  let pagesFailed=0;
+  let lastPage=10;
+  for(const [start,end] of [[1,6],[7,8],[9,10]]){
+    if(rankExternalMovies([...movies.values()],100).length>=100)break;
+    const pageNumbers=Array.from({length:Math.max(0,Math.min(end,lastPage)-start+1)},(_,index)=>start+index);
+    if(!pageNumbers.length)break;
+    const results=await Promise.allSettled(pageNumbers.map(page=>kind==="popular"
+      ?tmdb<TmdbRankingPage>("/discover/movie",{region:"KR",include_adult:"false",sort_by:"popularity.desc",page:String(page)})
+      :tmdb<TmdbRankingPage>("/movie/top_rated",{page:String(page)})));
+    for(const result of results){
+      if(result.status!=="fulfilled"||!Array.isArray(result.value.results)){
+        pagesFailed++;
+        continue;
+      }
+      pagesFetched++;
+      const totalPages=result.value.total_pages;
+      if(Number.isInteger(totalPages)&&totalPages!==undefined&&totalPages>0)lastPage=Math.min(lastPage,totalPages);
+      for(const summary of result.value.results){
+        if(summary.adult===true||!Number.isInteger(summary.id)||summary.id<=0)continue;
+        const movie=fromTmdb(summary);
+        if(kind==="multi-year"&&(movie.year<=0||movie.year>currentYear))continue;
+        movies.set(movie.id,movie);
+      }
+    }
+  }
+  if(!pagesFetched)throw new Error("RANKING_CANDIDATES_UNAVAILABLE");
+  return {movies:[...movies.values()],candidateCount:movies.size,pagesFetched,source:"tmdb",
+    ...(pagesFailed?{error:"TMDB 순위 후보 일부를 불러오지 못해 조회한 결과만 표시합니다."}:{})};
+}
+
+// Cache the assembled pool, not just individual fetch responses: this keeps
+// the preview and detailed list identical while avoiding repeated fan-out.
+const popularRankingCandidates=unstable_cache(()=>fetchRankingCandidates("popular"),["ranking-popular-candidates-v1"],{revalidate:900});
+const multiYearRankingCandidates=unstable_cache(()=>fetchRankingCandidates("multi-year"),["ranking-multi-year-candidates-v2"],{revalidate:900});
+
+export async function getPopularRankingCandidates():Promise<RankingCandidatesResult>{
+  const unavailable:RankingCandidatesResult={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"TMDB 인기 영화 평가 후보를 지금 불러올 수 없습니다."};
+  const fallback=async():Promise<RankingCandidatesResult>=>{
+    try{
+      const movies=(await cachedMovies(true)).filter(movie=>movie.source==="tmdb");
+      if(movies.length)return {movies,candidateCount:movies.length,pagesFetched:0,source:"tmdb",error:"TMDB의 최신 인기 목록을 불러오지 못해 보관된 영화 정보로 계산했습니다."};
+    }catch{}
+    return unavailable;
+  };
+  if(!tmdbReady())return fallback();
+  try{
+    if(!await withinPublicLimit("ranking-popular",60,600))return fallback();
+    return await popularRankingCandidates();
+  }catch{return fallback();}
+}
+export async function getMultiYearRankingCandidates():Promise<RankingCandidatesResult>{
+  const unavailable:RankingCandidatesResult={movies:[],candidateCount:0,pagesFetched:0,source:"unavailable",error:"TMDB의 여러 연도 평가 후보를 지금 불러올 수 없습니다."};
   if(!tmdbReady())return unavailable;
   try{
     if(!await withinPublicLimit("ranking-multi-year",60,600))return unavailable;
-    const results=await Promise.allSettled(multiYearRankingPages.map(page=>tmdb<{results:TmdbSummary[]}>("/movie/top_rated",{page:String(page)})));
-    const fulfilled=results.filter((result):result is PromiseFulfilledResult<{results:TmdbSummary[]}>=>result.status==="fulfilled"&&Array.isArray(result.value.results));
-    if(!fulfilled.length)return unavailable;
-    const currentYear=new Date().getUTCFullYear();
-    const movies=[...new Map(fulfilled.flatMap(result=>result.value.results)
-      .filter(movie=>movie.adult!==true&&Number.isInteger(movie.id)&&movie.id>0)
-      .map(movie=>fromTmdb(movie))
-      .filter(movie=>movie.year>0&&movie.year<=currentYear)
-      .map(movie=>[movie.id,movie] as const)).values()];
-    return {movies,candidateCount:movies.length,pagesFetched:fulfilled.length,source:"tmdb",...(fulfilled.length<multiYearRankingPages.length?{error:"TMDB 평가 후보 일부를 불러오지 못해 조회한 결과만 표시합니다."}:{})};
+    return await multiYearRankingCandidates();
   }catch{return unavailable;}
 }
 export type BoxOfficeEntry={movieCode:string;rank:number;title:string;date:string;audienceToday:number;audienceTotal:number;releaseDate:string};

@@ -24,7 +24,7 @@ export default function SourcesPage() {
           <p className={styles.sourceLabel}>TMDB</p>
           <h2>영화 정보와 외부 평점</h2>
           <p>제목, 줄거리, 포스터, 장르, 제작 국가, 개봉 연도, TMDB 평균 평점과 투표 수를 TMDB API에서 가져옵니다. 검색 및 영화 상세 화면에도 TMDB를 사용합니다. 관람 등급은 한국 출시 정보가 제공될 때만 표시합니다.</p>
-          <p>역대 영화 추천은 TMDB 평점 상위 영화 목록의 첫 3페이지를 후보로 사용합니다. TMDB가 제공하는 이 목록은 200표 이상 받은 영화에서 다큐멘터리와 TV 영화를 제외하며, 전체 영화를 전수 비교한 결과는 아닙니다.</p>
+          <p>TMDB 평가 순위는 인기 영화 목록, 역대 영화 추천은 평점 상위 영화 목록을 후보로 사용합니다. 두 순위 모두 먼저 6페이지(최대 약 120편)를 조회하고, 순위에 넣을 수 있는 영화가 100편보다 적으면 최대 10페이지(약 200편)까지 추가 조회합니다. 메인 순위에는 Top 10, 각 상세 순위에는 최대 100위를 표시하며, 실제 조회 페이지와 후보 수를 화면에 밝힙니다. TMDB 평점 상위 목록은 200표 이상 받은 영화에서 다큐멘터리와 TV 영화를 제외합니다. 어느 순위도 전체 영화를 전수 비교한 결과는 아닙니다.</p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/discover-movie" target="_blank" rel="noopener noreferrer">TMDB 영화 탐색 API 안내</a></p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/movie-top-rated-list" target="_blank" rel="noopener noreferrer">TMDB 평점 상위 영화 목록 API 안내</a></p>
         </section>
@@ -46,7 +46,7 @@ export default function SourcesPage() {
         <section className={styles.card}>
           <p className={styles.sourceLabel}>DEMO FALLBACK</p>
           <h2>시연 목록과 대체 표시</h2>
-          <p>TMDB API 키가 없으면 시연용 영화 목록을 표시합니다. 연결 중 응답이 실패하면 최근 보관한 영화 정보가 있을 때 우선 사용하고, 없으면 시연 목록을 보여줍니다. 시연 목록은 실제 최신 영화 순위가 아닙니다. 역대 영화 추천은 TMDB 평점 상위 목록을 불러올 수 없으면 표시하지 않습니다. KOBIS 조회에 실패하면 임의의 박스오피스 수치를 만들지 않고 오류를 표시합니다.</p>
+          <p>TMDB API 키가 없으면 시연용 영화 목록을 표시합니다. 연결 중 응답이 실패하면 최근 보관한 영화 정보가 있을 때 우선 사용하고, 없으면 시연 목록을 보여줍니다. 시연 목록은 실제 최신 영화 순위가 아닙니다. 역대 영화 추천은 TMDB 평점 상위 목록을 불러올 수 없으면 표시하지 않습니다. 순위 후보 일부만 조회되면 확인된 영화만 정렬하므로 100위 전에 목록이 끝날 수 있습니다. KOBIS 조회에 실패하면 임의의 박스오피스 수치를 만들지 않고 오류를 표시합니다.</p>
         </section>
       </div>
 
@@ -54,7 +54,7 @@ export default function SourcesPage() {
         <p className={styles.kicker}>UPDATE CYCLE</p>
         <h2>데이터는 어떻게 갱신되나요?</h2>
         <ul>
-          <li>영화 목록은 화면 요청 시 TMDB에 조회하며, 매일 오전 5시 10분(한국 시간)에 예약된 동기화 작업이 인기 영화와 현재 상영 영화 일부를 갱신하도록 구성되어 있습니다. 작업 실패나 제공처 지연 시 갱신이 늦어질 수 있습니다.</li>
+          <li>영화 목록은 화면 요청 시 TMDB에 조회합니다. 순위 후보 조회에는 15분 서버 캐시를 적용합니다. 매일 오전 5시 10분(한국 시간)에 예약된 동기화 작업이 인기 영화와 현재 상영 영화 일부를 갱신하도록 구성되어 있습니다. 작업 실패나 제공처 지연 시 갱신이 늦어질 수 있습니다.</li>
           <li>박스오피스는 선택한 집계 날짜를 기준으로 KOBIS에 조회합니다. 기본 날짜는 한국 시간 기준 전날입니다.</li>
           <li>회원 평점과 즐겨찾기는 이용자가 등록하거나 수정한 뒤 사이트 데이터에 반영됩니다.</li>
         </ul>

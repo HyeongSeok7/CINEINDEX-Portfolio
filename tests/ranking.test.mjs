@@ -40,6 +40,22 @@ test("multi-year candidates compete by rating evidence without a release-year bo
   assert.deepEqual(ranked.map(item=>item.movie.id),["tmdb-1","tmdb-2","tmdb-3"]);
 });
 
+test("the expanded movie ranking returns 100 distinct places across release years",()=>{
+  const base={originalTitle:"",country:"국가 미확인",genres:["드라마"],kind:"극영화",age:null,overview:"",image:null,source:"tmdb"};
+  const candidates=Array.from({length:120},(_,index)=>({
+    ...base,id:`tmdb-${index}`,title:`영화 ${index}`,year:index%2?1970:2025,
+    externalRating:9.5-index*.01,externalVotes:10000,
+  }));
+  const ranked=rankExternalMovies([...candidates,candidates[0]],100);
+  assert.equal(ranked.length,100);
+  assert.equal(new Set(ranked.map(item=>item.movie.id)).size,100);
+  assert.equal(ranked[0].movie.id,"tmdb-0");
+  assert.equal(ranked[99].movie.id,"tmdb-99");
+  assert.deepEqual(new Set(ranked.map(item=>item.movie.year)),new Set([1970,2025]));
+  const preview=rankExternalMovies([...candidates,candidates[0]],10);
+  assert.deepEqual(preview.map(item=>item.movie.id),ranked.slice(0,10).map(item=>item.movie.id));
+});
+
 test("personal ranking can use reliable TMDB ratings when community ratings are absent",()=>{
   const base={originalTitle:"",year:2026,country:"한국",genres:["드라마"],kind:"극영화",age:null,overview:"",image:null,source:"tmdb"};
   const movies=[
