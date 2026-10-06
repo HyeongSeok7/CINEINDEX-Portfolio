@@ -157,22 +157,28 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 40px;
-  padding: 3px 4px 3px 9px;
-  border: 1px solid #454a55;
-  border-radius: 6px;
   color: #e6e2db;
   font-size: 14px;
   white-space: nowrap;
 }
 
-.pageJump:focus-within {
+.pageCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 36px;
+  padding: 3px 7px;
+  border: 1px solid #454a55;
+  border-radius: 6px;
+}
+
+.pageCount:focus-within {
   border-color: #e8ac63;
   box-shadow: 0 0 0 2px #e8ac6333;
 }
 
 .pageJump input[type="number"] {
-  width: 52px;
+  width: 29px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -192,18 +198,24 @@
 }
 
 .pageJump button {
-  min-height: 32px;
-  padding: 3px 8px;
+  min-height: 36px;
+  padding: 3px 4px;
   border-radius: 4px;
-  background: #e8ac63;
-  color: #11141a;
-  font-size: 12px;
+  background: transparent;
+  color: #e8ac63;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .pageJump button:hover {
-  background: #f2bd80;
+  background: #252a33;
+  color: #f2bd80;
+}
+
+.pageJump button:focus-visible {
+  outline: 2px solid #e8ac63;
+  outline-offset: 2px;
 }
 
 @media (max-width: 460px) {
