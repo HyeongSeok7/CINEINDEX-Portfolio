@@ -153,6 +153,59 @@
   gap: 10px;
 }
 
+.pageJump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid #454a55;
+  border-radius: 6px;
+  color: #e6e2db;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.pageJump:focus-within {
+  border-color: #e8ac63;
+  box-shadow: 0 0 0 2px #e8ac6333;
+}
+
+.pageJump input[type="number"] {
+  width: 52px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  appearance: textfield;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pageJump input[type="number"]::-webkit-inner-spin-button,
+.pageJump input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.pageJump button {
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #e8ac63;
+  color: #11141a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pageJump button:hover {
+  background: #f2bd80;
+}
+
 @media (max-width: 460px) {
   .searchRow {
     flex-direction: column;

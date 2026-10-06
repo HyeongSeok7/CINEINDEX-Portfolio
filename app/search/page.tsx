@@ -106,7 +106,25 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <Pagination className="site-pagination">
             <PaginationContent>
               {result.page > 1 ? <PaginationItem><PaginationLink href={hrefFor(undefined, result.page - 1)} size="default">이전</PaginationLink></PaginationItem> : null}
-              <PaginationItem><PaginationLink href={hrefFor(undefined, result.page)} isActive>{result.page} / {result.totalPages}</PaginationLink></PaginationItem>
+              <PaginationItem>
+                <form action="/search" method="get" className={styles.pageJump}>
+                  {filterKeys.map((key) => values[key] ? <input key={key} type="hidden" name={key} value={values[key]} /> : null)}
+                  <label htmlFor="search-page-jump" className="sr-only">이동할 페이지 번호 (1부터 {result.totalPages}까지)</label>
+                  <input
+                    id="search-page-jump"
+                    name="page"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={result.totalPages}
+                    step={1}
+                    defaultValue={result.page}
+                    required
+                  />
+                  <span aria-hidden="true">/ {result.totalPages}</span>
+                  <button type="submit">이동</button>
+                </form>
+              </PaginationItem>
               {result.page < result.totalPages ? <PaginationItem><PaginationLink href={hrefFor(undefined, result.page + 1)} size="default">다음</PaginationLink></PaginationItem> : null}
             </PaginationContent>
           </Pagination>
