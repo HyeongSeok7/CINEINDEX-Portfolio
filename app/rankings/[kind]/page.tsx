@@ -99,7 +99,7 @@ export default async function RankingDetailPage({ params, searchParams }: PagePr
       <div className="page-heading">
         <p className="section-kicker">{categories[kind].kicker}</p>
         <h1>{genre ? `${genre.name} ${categories[kind].title}` : categories[kind].title}</h1>
-        <p>{categories[kind].hint} {genre ? `${genre.name} 장르의 ` : ""}순위를 최대 100위까지 확인할 수 있습니다.</p>
+        <p>{categories[kind].hint} {genre ? `${genre.name} 장르의 순위를` : "순위를"} 최대 100위까지 확인할 수 있습니다.</p>
       </div>
 
       <nav className={`compact-links ${styles.rankingNav} ${styles.detailTabs}`} aria-label="상세 순위 종류">
