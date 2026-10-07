@@ -4,10 +4,11 @@ import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
+import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
 import { getMovie, MovieTemporarilyUnavailableError, searchCatalog } from "@/lib/providers";
 import { demoMovies, genres, type Movie } from "@/lib/catalog";
-import { isFavorite, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
+import { isFavorite, movieIdentity, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
 import styles from "./movie-detail.module.css";
 import { kobisCodeFromId } from "@/lib/movie-links";
 
@@ -46,8 +47,11 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   let favorite = false;
   let own: Review | null = null;
   let score: null | { count: number; average: number } = null;
+  let linkedKobisId: string | null = null;
   let dataError = false;
   try {
+    const identity=await movieIdentity(id);
+    linkedKobisId=identity.link?.kobisId??null;
     const [list, stats, fav, mine] = await Promise.all([
       movieReviews(id),
       reviewStats(),
@@ -57,7 +61,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
     reviews = list;
     favorite = fav;
     own = mine;
-    score = stats.get(id) ?? null;
+    score = stats.get(identity.canonicalId) ?? null;
   } catch (error) {
     console.error("movie-data", error);
     dataError = true;
@@ -86,6 +90,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
         </div> : null}
         {!dataError ? <p className={styles.actionHelp}>저장한 영화는 마이 리스트에 모입니다. 평점은 이용자 순위에, 저장하거나 높게 평가한 영화는 내 추천에 반영됩니다.</p> : null}
         {movie.source === "demo" ? <p className="detail-source">시연용 영화 정보입니다. 외부 평점·관람등급은 임의로 채우지 않았습니다.</p> : <p className="detail-source">영화 정보와 외부 평점: TMDB. TMDB API를 사용하지만 TMDB의 보증·인증을 받은 서비스는 아닙니다.</p>}
+        {linkedKobisId ? <p className="detail-source">같은 작품으로 검증된 <Link href={`/box-office/movie/${linkedKobisId.slice(6)}`}>KOBIS 박스오피스 영화 정보</Link>와 이 사이트 평점·보관함을 공유합니다.</p> : null}
       </div>
     </div>
     <div className="review-layout">
@@ -95,7 +100,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
       </section>
       <section>
         <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2>관객 리뷰 <span>{dataError ? "—" : score?.count ?? reviews.length}</span></h2></div></div>
-        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div>{review.body ? <p>{review.body}</p> : <p className="muted-text">평점만 남겼습니다.</p>}<small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
+        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div>{review.body ? <p>{review.body}</p> : <p className="muted-text">평점만 남겼습니다.</p>}<div className="flex-wrap"><small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small>{review.userId !== user?.userId ? <ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}</div></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
       </section>
     </div>
     <section className={styles.relatedSection} aria-labelledby="related-heading">

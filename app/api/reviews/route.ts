@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/app/auth-user";
 import { getMovie, MovieTemporarilyUnavailableError } from "@/lib/providers";
 import { jsonError, sameOrigin, readJsonRequest } from "@/lib/http";
-import { cacheReviewedMovie, saveReview, withinWriteLimit } from "@/lib/data";
+import { cacheReviewedMovie, movieIdentity, saveReview, withinWriteLimit } from "@/lib/data";
 
 export async function POST(request:Request){
   if(!sameOrigin(request))return jsonError("요청 출처를 확인할 수 없습니다.",403);
@@ -22,8 +22,14 @@ export async function POST(request:Request){
     if(!movie)return jsonError("해당 영화를 찾을 수 없습니다.",404);
     const displayName="관객 "+user.userId.slice(-6);
     const id=await saveReview(user.userId,displayName,movieId,rating,comment);
-    // Keep the reviewed title available to rankings if the upstream provider is unavailable later.
-    try { await cacheReviewedMovie(movie); }
+    // KOBIS API results cannot be retained. A verified link may instead cache
+    // the matching TMDB metadata for community rankings.
+    try {
+      const identity=await movieIdentity(movieId);
+      const cacheMovie=movie.source==="kobis"&&identity.link
+        ?await getMovie(identity.canonicalId):movie;
+      if(cacheMovie)await cacheReviewedMovie(cacheMovie);
+    }
     catch (error) { console.error("review-movie-cache",error); }
     return Response.json({ok:true,id});
   }catch(error){

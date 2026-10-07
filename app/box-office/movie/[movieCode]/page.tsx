@@ -3,8 +3,9 @@ import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
+import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
-import { isFavorite, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
+import { isFavorite, movieIdentity, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
 import { getBoxOffice, getKobisMovieDetail } from "@/lib/providers";
 import styles from "./box-movie-detail.module.css";
 
@@ -39,8 +40,11 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
   let score:null|{count:number;average:number}=null;
   let favorite=false;
   let dataError=false;
+  let linkedTmdbId:string|null=null;
   if(movie){
     try{
+      const identity=await movieIdentity(movieId);
+      linkedTmdbId=identity.link?.tmdbId??null;
       const [list,stats,mine,saved]=await Promise.all([
         movieReviews(movieId),
         reviewStats(),
@@ -49,7 +53,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
       ]);
       reviews=list;
       own=mine;
-      score=stats.get(movieId)??null;
+      score=stats.get(identity.canonicalId)??null;
       favorite=saved;
     }catch(error){
       console.error("box-movie-review-data",error);
@@ -91,12 +95,12 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
           {movie.distributors.length?<div><dt>배급</dt><dd>{movie.distributors.join(" · ")}</dd></div>:null}
         </dl>
       </section>
-      <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. KOBIS 상세정보 API는 줄거리와 포스터를 제공하지 않아 임의로 표시하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a><Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link></div></div>
+      <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. KOBIS 상세정보 API는 줄거리와 포스터를 제공하지 않아 임의로 표시하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a>{linkedTmdbId?<Link className="outline-button" href={`/movie/${linkedTmdbId}`}>검증된 TMDB 영화 정보 보기</Link>:<Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link>}</div></div>
       <section className={styles.ratingOverview} aria-labelledby="box-movie-rating-title">
         <div className={styles.ratingCopy}>
           <p className="section-kicker">CINEINDEX 이용자 평가</p>
           <h2 id="box-movie-rating-title">이 영화에 남긴 이용자 평점</h2>
-          <p>이 사이트에 남긴 점수입니다. 관객수 및 같은 제목으로 검색한 영화 페이지의 평점·후기와 별도로 집계합니다.</p>
+          <p>이 사이트에 남긴 점수입니다. 관객수와는 따로 표시합니다. {linkedTmdbId?"검증된 TMDB 영화 페이지와 평점·후기를 공유합니다.":"TMDB에서 같은 작품임이 검증되면 두 페이지의 평점·후기를 함께 보여줍니다."}</p>
         </div>
         <div className={styles.ratingSummary} aria-label="이 사이트 이용자 평점">
           <span>사이트 평점</span>
@@ -114,7 +118,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
         </section>
         <section aria-labelledby="box-movie-reviews-title">
           <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2 id="box-movie-reviews-title">이용자 후기 <span>{dataError?"—":score?.count??reviews.length}</span></h2></div></div>
-          {dataError?<div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div>:reviews.length?<><div className="review-list">{reviews.map(review=><article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor"/> {(review.rating/2).toFixed(1)} / 5</span></div>{review.body?<p>{review.body}</p>:<p className="muted-text">평점만 남겼습니다.</p>}<small>{new Date(review.createdAt*1000).toLocaleDateString("ko-KR")}</small></article>)}</div>{score&&score.count>reviews.length?<p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p>:null}</>:<div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점과 후기를 남겨 보세요.</p></div>}
+          {dataError?<div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div>:reviews.length?<><div className="review-list">{reviews.map(review=><article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor"/> {(review.rating/2).toFixed(1)} / 5</span></div>{review.body?<p>{review.body}</p>:<p className="muted-text">평점만 남겼습니다.</p>}<div className="flex-wrap"><small>{new Date(review.createdAt*1000).toLocaleDateString("ko-KR")}</small>{review.userId!==user?.userId?<ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)}/>:null}</div></article>)}</div>{score&&score.count>reviews.length?<p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p>:null}</>:<div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점과 후기를 남겨 보세요.</p></div>}
         </section>
       </div>
     </>}

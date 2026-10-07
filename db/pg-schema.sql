@@ -31,6 +31,40 @@ CREATE TABLE IF NOT EXISTS moderation_audit (
 );
 CREATE INDEX IF NOT EXISTS idx_moderation_review ON moderation_audit(review_id);
 
+CREATE TABLE IF NOT EXISTS review_reports (
+  id text PRIMARY KEY,
+  review_id text NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+  reporter_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  reason text NOT NULL CHECK (char_length(reason) BETWEEN 10 AND 500),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'actioned')),
+  created_at bigint NOT NULL,
+  resolved_at bigint,
+  resolved_by text REFERENCES "user"(id) ON DELETE SET NULL,
+  UNIQUE (review_id, reporter_id)
+);
+CREATE INDEX IF NOT EXISTS idx_review_reports_status_created ON review_reports(status, created_at DESC);
+
+-- KOBIS and TMDB titles are unified only after an administrator verifies the
+-- two source IDs. A title match alone is insufficient evidence.
+CREATE TABLE IF NOT EXISTS movie_identity_links (
+  kobis_id text PRIMARY KEY CHECK (kobis_id ~ '^kobis-[0-9]{8}$'),
+  tmdb_id text NOT NULL UNIQUE CHECK (tmdb_id ~ '^tmdb-[1-9][0-9]*$'),
+  verified_by text REFERENCES "user"(id) ON DELETE SET NULL,
+  verified_at bigint NOT NULL,
+  evidence text NOT NULL CHECK (char_length(evidence) BETWEEN 10 AND 500)
+);
+
+CREATE TABLE IF NOT EXISTS movie_identity_link_audit (
+  id text PRIMARY KEY,
+  kobis_id text NOT NULL,
+  tmdb_id text NOT NULL,
+  actor_id text NOT NULL,
+  action text NOT NULL CHECK (action IN ('link', 'unlink')),
+  reason text NOT NULL CHECK (char_length(reason) BETWEEN 10 AND 500),
+  created_at bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_movie_identity_link_audit_created ON movie_identity_link_audit(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS sync_runs (
   id text PRIMARY KEY,
   source text NOT NULL,
@@ -50,6 +84,10 @@ CREATE TABLE IF NOT EXISTS movie_cache (
   expires_at bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_movie_cache_expires ON movie_cache(expires_at);
+
+-- Old KOBIS detail caches contain upstream records retained before the
+-- identity-link change. User reviews and favorites are separate tables.
+DELETE FROM movie_cache WHERE id LIKE 'kobis-%';
 
 CREATE TABLE IF NOT EXISTS api_rate_limits (
   key text PRIMARY KEY,

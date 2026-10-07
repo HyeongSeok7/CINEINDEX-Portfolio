@@ -23,6 +23,10 @@ export function PasswordResetForm({ mode, token }: { mode: "request" | "reset"; 
           setError("요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
           return;
         }
+        if (result.error) {
+          setError("요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+          return;
+        }
         // Keep the result identical for registered and unknown email addresses.
         setDone(true);
         return;
@@ -54,7 +58,7 @@ export function PasswordResetForm({ mode, token }: { mode: "request" | "reset"; 
     <h1>{mode === "request" ? "비밀번호 재설정" : "새 비밀번호 설정"}</h1>
     {done ? <>
       <p role="status" className="inline-info">{mode === "request"
-        ? "등록된 이메일이라면 재설정 링크를 보냈습니다. 받은 편지함을 확인해 주세요."
+        ? "요청을 접수했습니다. 등록된 이메일이라면 재설정 메일 발송을 시도합니다. 메일을 받지 못하면 잠시 후 다시 요청해 주세요."
         : "비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요."}</p>
       <p className="auth-switch"><Link href="/sign-in">로그인으로</Link></p>
     </> : <>

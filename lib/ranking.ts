@@ -35,3 +35,31 @@ export function rankMovies(movies:Movie[],stats:Map<string,ReviewStat>,favoriteI
     return {movie,stats:stat,personalScore,reason};
   }).sort((a,b)=>b.personalScore-a.personalScore||a.movie.title.localeCompare(b.movie.title,"ko"));
 }
+
+// Personal selection uses a wider bounded candidate pool than the community
+// ranking. A small overlap penalty introduces variety without changing the
+// published rating order or outweighing a large difference in score.
+export function selectPersonalRecommendations(
+  movies:Movie[],stats:Map<string,ReviewStat>,favoriteIds:string[],ownReviews:RankingInputReview[],limit=6,
+):RankedMovie[]{
+  if(limit<=0)return [];
+  const seen=new Set([...favoriteIds,...ownReviews.map(review=>review.movieId)]);
+  const candidates=rankMovies(movies,stats,favoriteIds,ownReviews,true)
+    .filter(item=>!seen.has(item.movie.id))
+    .filter(item=>item.stats||(item.movie.source==="tmdb"&&(item.movie.externalVotes??0)>=20));
+  const selected:RankedMovie[]=[];
+  const selectedGenreCounts=new Map<string,number>();
+  while(selected.length<limit&&candidates.length){
+    let bestIndex=0;let bestValue=-Infinity;
+    for(let index=0;index<candidates.length;index++){
+      const item=candidates[index];
+      const overlap=item.movie.genres.reduce((sum,genre)=>sum+(selectedGenreCounts.get(genre)??0),0);
+      const value=item.personalScore-Math.min(.48,overlap*.12);
+      if(value>bestValue){bestValue=value;bestIndex=index;}
+    }
+    const [choice]=candidates.splice(bestIndex,1);
+    selected.push(choice);
+    for(const genre of choice.movie.genres)selectedGenreCounts.set(genre,(selectedGenreCounts.get(genre)??0)+1);
+  }
+  return selected;
+}

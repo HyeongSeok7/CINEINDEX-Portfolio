@@ -39,10 +39,12 @@ export function AuthForm({ mode, returnTo, signUpAvailable, notice }: { mode: "s
             callbackURL: `/sign-in?verified=1&return_to=${encodeURIComponent(returnTo)}`,
           });
       if (result.error) {
-        if (mode === "sign-in" && result.error.code === "EMAIL_NOT_VERIFIED") {
+        if (result.error.code === "EMAIL_DELIVERY_FAILED" || (mode === "sign-in" && result.error.code === "EMAIL_NOT_VERIFIED")) {
           setVerificationEmail(email);
         }
-        setError(mode === "sign-in"
+        setError(result.error.code === "EMAIL_DELIVERY_FAILED"
+          ? "인증 메일 발송에 실패했습니다. 계정이 이미 생성되었을 수 있습니다. 잠시 후 아래에서 인증 메일을 다시 요청해 주세요."
+          : mode === "sign-in"
           ? result.error.code === "EMAIL_NOT_VERIFIED"
             ? "이메일 인증이 필요합니다. 받은 편지함을 확인해 주세요."
             : "이메일이나 비밀번호를 확인해 주세요."
@@ -75,7 +77,9 @@ export function AuthForm({ mode, returnTo, signUpAvailable, notice }: { mode: "s
       if (result.error) {
         setResendMessage(result.error.status === 429
           ? "요청이 많습니다. 잠시 후 다시 시도해 주세요."
-          : "메일 요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+          : result.error.code === "EMAIL_DELIVERY_FAILED"
+            ? "메일 제공처에 연결할 수 없습니다. 잠시 후 다시 요청해 주세요."
+            : "메일 요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.");
         return;
       }
       setResendMessage("요청을 받았습니다. 해당 이메일로 가입했다면 인증 메일을 확인해 주세요.");

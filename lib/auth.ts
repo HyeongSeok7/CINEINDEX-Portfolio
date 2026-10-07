@@ -1,9 +1,26 @@
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getPool } from "./pg";
 import { authEmailReady, sendAuthEmail } from "./auth-email";
 
 const emailReady = authEmailReady();
+
+// Better Auth logs and swallows failures from its background email callback.
+// The route handler reads this request-local flag and returns an actionable
+// error instead of claiming that a verification email was delivered.
+export const authEmailDelivery = new AsyncLocalStorage<{ failed: boolean }>();
+
+async function deliverEmail(message: Parameters<typeof sendAuthEmail>[0]) {
+  try {
+    await sendAuthEmail(message);
+  } catch (error) {
+    const state = authEmailDelivery.getStore();
+    if (state) state.failed = true;
+    console.error("auth-email-delivery", error instanceof Error ? error.message : "unknown");
+    throw error;
+  }
+}
 
 export const auth = betterAuth({
   appName: "CINEINDEX",
@@ -22,12 +39,12 @@ export const auth = betterAuth({
     sendOnSignIn: true,
     expiresIn: 3600,
     async sendVerificationEmail({ user, url }) {
-      void sendAuthEmail({
+      await deliverEmail({
         to: user.email,
         subject: "CINEINDEX 이메일 인증",
         action: "이메일 인증",
         url,
-      }).catch(error => console.error("verification-email", error instanceof Error ? error.message : "unknown"));
+      });
     },
   } : undefined,
   emailAndPassword: {
@@ -39,12 +56,12 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 3600,
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: emailReady ? async ({ user, url }) => {
-      void sendAuthEmail({
+      await deliverEmail({
         to: user.email,
         subject: "CINEINDEX 비밀번호 재설정",
         action: "비밀번호 재설정",
         url,
-      }).catch(error => console.error("reset-email", error instanceof Error ? error.message : "unknown"));
+      });
     } : undefined,
     customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
       ...coreFields,

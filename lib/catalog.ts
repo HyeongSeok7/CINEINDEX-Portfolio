@@ -1,3 +1,5 @@
+import { rankingGenres } from "./ranking-genres";
+
 export type Movie = {
   id: string;
   title: string;
@@ -29,8 +31,9 @@ export const demoMovies: Movie[] = [
   { id:"little-forest-2018",title:"리틀 포레스트",originalTitle:"Little Forest",year:2018,country:"한국",genres:["드라마"],kind:"극영화",age:null,overview:"도시를 떠나 고향으로 돌아온 여성이 사계절을 보내며 자신을 돌아본다.",image:null,source:"demo" },
 ];
 
-export const genres = ["드라마","스릴러","로맨스","SF","모험","애니메이션","판타지","역사","코미디"];
-export const countries = ["한국","미국","일본","프랑스"];
+// Search and ranking use the same supported TMDB movie-genre vocabulary.
+export const genres: string[] = rankingGenres.map(genre=>genre.name);
+export const countries = ["한국","미국","일본","프랑스","영국","캐나다","독일","중국","인도"];
 export const ages = ["전체 관람가","12세 이상","15세 이상","19세 이상"];
 
 export function demoMovie(id:string){ return demoMovies.find(movie=>movie.id===id) ?? null; }

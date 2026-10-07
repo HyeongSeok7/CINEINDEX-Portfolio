@@ -2,6 +2,7 @@ import type { Movie } from "./catalog";
 import { bayesianScore, type ReviewStat } from "./ranking";
 import { rankingGenreNames } from "./ranking-genres";
 import { getPool } from "./pg";
+import { canonicalMovieId, isKobisMovieId, isTmdbMovieId, linkedMovieIds, type VerifiedMovieLink } from "./movie-identity";
 
 export type Review = {
   id: string; movieId: string; userId: string; displayName: string;
@@ -9,6 +10,103 @@ export type Review = {
 };
 const now = () => Math.floor(Date.now() / 1000);
 export function databaseReady() { return Boolean(process.env.DATABASE_URL); }
+
+const movieLinkColumns = 'kobis_id AS "kobisId",tmdb_id AS "tmdbId",verified_by AS "verifiedBy",verified_at AS "verifiedAt",evidence';
+
+export async function verifiedMovieLink(movieId: string): Promise<VerifiedMovieLink | null> {
+  if (!isKobisMovieId(movieId) && !isTmdbMovieId(movieId)) return null;
+  const result = await getPool().query<VerifiedMovieLink>(
+    `SELECT ${movieLinkColumns} FROM movie_identity_links WHERE kobis_id=$1 OR tmdb_id=$1 LIMIT 1`, [movieId]);
+  return result.rows[0] ?? null;
+}
+
+export async function movieIdentity(movieId: string): Promise<{ canonicalId: string; ids: string[]; link: VerifiedMovieLink | null }> {
+  const link = await verifiedMovieLink(movieId);
+  return { canonicalId: canonicalMovieId(movieId, link), ids: linkedMovieIds(movieId, link), link };
+}
+
+export async function listVerifiedMovieLinks(): Promise<VerifiedMovieLink[]> {
+  return (await getPool().query<VerifiedMovieLink>(
+    `SELECT ${movieLinkColumns} FROM movie_identity_links ORDER BY verified_at DESC LIMIT 100`)).rows;
+}
+
+export type MovieLinkAudit = {
+  id: string; kobisId: string; tmdbId: string; action: "link" | "unlink";
+  reason: string; createdAt: number;
+};
+
+export async function listMovieLinkAudit(): Promise<MovieLinkAudit[]> {
+  return (await getPool().query<MovieLinkAudit>(`SELECT id,kobis_id AS "kobisId",tmdb_id AS "tmdbId",
+    action,reason,created_at AS "createdAt" FROM movie_identity_link_audit
+    ORDER BY created_at DESC LIMIT 50`)).rows;
+}
+
+export async function createVerifiedMovieLink(kobisId: string, tmdbId: string, verifiedBy: string, evidence: string): Promise<"linked" | "already" | "conflict"> {
+  if (!isKobisMovieId(kobisId) || !isTmdbMovieId(tmdbId) || evidence.trim().length < 10 || evidence.length > 500) {
+    throw new Error("INVALID_MOVIE_LINK");
+  }
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const timestamp = now();
+    const result = await client.query(
+      `INSERT INTO movie_identity_links(kobis_id,tmdb_id,verified_by,verified_at,evidence)
+       VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING kobis_id`,
+      [kobisId, tmdbId, verifiedBy, timestamp, evidence.trim()]);
+    if (result.rowCount) {
+      await client.query(`INSERT INTO movie_identity_link_audit(id,kobis_id,tmdb_id,actor_id,action,reason,created_at)
+        VALUES ($1,$2,$3,$4,'link',$5,$6)`,
+      [crypto.randomUUID(), kobisId, tmdbId, verifiedBy, evidence.trim(), timestamp]);
+      await client.query("COMMIT");
+      return "linked";
+    }
+    const existing = await client.query<{ kobisId: string; tmdbId: string }>(
+      'SELECT kobis_id AS "kobisId",tmdb_id AS "tmdbId" FROM movie_identity_links WHERE kobis_id=$1 OR tmdb_id=$2',
+      [kobisId, tmdbId]);
+    await client.query("COMMIT");
+    return existing.rows.some(row => row.kobisId === kobisId && row.tmdbId === tmdbId) ? "already" : "conflict";
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+
+export async function removeVerifiedMovieLink(kobisId: string, tmdbId: string, actorId: string, reason: string): Promise<"removed" | "missing" | "conflict"> {
+  if (!isKobisMovieId(kobisId) || !isTmdbMovieId(tmdbId) || reason.trim().length < 10 || reason.length > 500) {
+    throw new Error("INVALID_MOVIE_LINK");
+  }
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const link = (await client.query<{ tmdbId: string }>(
+      'SELECT tmdb_id AS "tmdbId" FROM movie_identity_links WHERE kobis_id=$1 FOR UPDATE', [kobisId])).rows[0];
+    if (!link) { await client.query("ROLLBACK"); return "missing"; }
+    if (link.tmdbId !== tmdbId) { await client.query("ROLLBACK"); return "conflict"; }
+    await client.query("DELETE FROM movie_identity_links WHERE kobis_id=$1 AND tmdb_id=$2", [kobisId, tmdbId]);
+    await client.query(`INSERT INTO movie_identity_link_audit(id,kobis_id,tmdb_id,actor_id,action,reason,created_at)
+      VALUES ($1,$2,$3,$4,'unlink',$5,$6)`,
+      [crypto.randomUUID(), kobisId, tmdbId, actorId, reason.trim(), now()]);
+    await client.query("COMMIT");
+    return "removed";
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+}
+
+// One active opinion per member and verified film. Existing duplicate records
+// remain in the database for audit/history, but only the most recently edited
+// review participates in ratings and is shown to visitors.
+const effectiveReviewsSql = `WITH blocked_opinions AS (
+  SELECT DISTINCT r.user_id,COALESCE(link.tmdb_id,r.movie_id) AS canonical_movie_id
+  FROM reviews r LEFT JOIN movie_identity_links link ON link.kobis_id=r.movie_id
+  WHERE r.deleted_at IS NOT NULL AND r.deleted_by IS NOT NULL AND r.deleted_by<>r.user_id
+), effective_reviews AS (
+  SELECT DISTINCT ON (r.user_id,COALESCE(link.tmdb_id,r.movie_id))
+    r.id,r.movie_id,r.user_id,r.display_name,r.rating,r.body,r.created_at,r.updated_at,
+    COALESCE(link.tmdb_id,r.movie_id) AS canonical_movie_id
+  FROM reviews r LEFT JOIN movie_identity_links link ON link.kobis_id=r.movie_id
+  WHERE r.deleted_at IS NULL AND NOT EXISTS (
+    SELECT 1 FROM blocked_opinions blocked WHERE blocked.user_id=r.user_id
+      AND blocked.canonical_movie_id=COALESCE(link.tmdb_id,r.movie_id))
+  ORDER BY r.user_id,COALESCE(link.tmdb_id,r.movie_id),r.updated_at DESC,r.created_at DESC,r.id DESC
+)`;
 
 export async function cachedMovies(includeStale = false): Promise<Movie[]> {
   // Fresh entries live for seven days. Keep a further fourteen days for
@@ -36,6 +134,8 @@ export async function cachedMoviesByIds(ids: string[], includeStale = false): Pr
   return result.rows.map(row => row.payload);
 }
 export async function cacheReviewedMovie(movie: Movie): Promise<void> {
+  // KOBIS API terms do not permit keeping their result payload in our cache.
+  if (movie.source === "kobis" || isKobisMovieId(movie.id)) return;
   const timestamp = now();
   await getPool().query(
     "INSERT INTO movie_cache (id,payload,updated_at,expires_at) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at",
@@ -46,7 +146,7 @@ export async function cacheMovies(movies: Movie[]) {
   const timestamp = now();
   try {
     await client.query("BEGIN");
-    for (const movie of movies) await client.query(
+    for (const movie of movies.filter(movie => movie.source !== "kobis" && !isKobisMovieId(movie.id))) await client.query(
       "INSERT INTO movie_cache (id,payload,updated_at,expires_at) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at",
       [movie.id, JSON.stringify(movie), timestamp, timestamp + 7 * 86400]);
     await client.query("DELETE FROM movie_cache WHERE expires_at < $1 AND NOT EXISTS (SELECT 1 FROM reviews WHERE reviews.movie_id=movie_cache.id AND reviews.deleted_at IS NULL)", [timestamp - 14 * 86400]);
@@ -77,7 +177,8 @@ export async function latestSync() {
 }
 export async function reviewStats(): Promise<Map<string, ReviewStat>> {
   const result = await getPool().query<{movieId:string;count:string;average:number}>(
-    'SELECT movie_id AS "movieId",COUNT(*)::text AS count,AVG(rating)::float8 AS average FROM reviews WHERE deleted_at IS NULL GROUP BY movie_id');
+    `${effectiveReviewsSql} SELECT canonical_movie_id AS "movieId",COUNT(*)::text AS count,
+      AVG(rating)::float8 AS average FROM effective_reviews GROUP BY canonical_movie_id`);
   return new Map(result.rows.map(row => {
     const count = Number(row.count);
     return [row.movieId, {movieId:row.movieId,count,average:row.average,score:bayesianScore(row.average/2,count)}];
@@ -101,10 +202,10 @@ export async function reviewedMoviesByGenre(genreName: string): Promise<Reviewed
   if (!acceptedNames.length) throw new Error("UNSUPPORTED_RANKING_GENRE");
   type RankedRow = { payload: Movie; movieId: string; reviewCount: number; average: number; ratedMovieCount: number };
   type MissingRow = { movieId: string; reviewCount: number; average: number; unavailableCount: number };
-  const scored = `WITH scored AS (
-    SELECT movie_id, COUNT(*)::int AS review_count, AVG(rating)::float8 AS average,
+  const scored = `${effectiveReviewsSql}, scored AS (
+    SELECT canonical_movie_id AS movie_id, COUNT(*)::int AS review_count, AVG(rating)::float8 AS average,
       (SUM(rating)::float8 / 2 + 17.5) / (COUNT(*) + 5) AS score
-    FROM reviews WHERE deleted_at IS NULL GROUP BY movie_id
+    FROM effective_reviews GROUP BY canonical_movie_id
   )`;
   const [matched, missing] = await Promise.all([
     getPool().query<RankedRow>(`${scored}
@@ -145,39 +246,85 @@ export async function reviewedMoviesByGenre(genreName: string): Promise<Reviewed
     missingIds: missing.rows.map(row => row.movieId),
   };
 }
-const reviewColumns = 'id,movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,created_at AS "createdAt",updated_at AS "updatedAt"';
+const canonicalReviewColumns = 'id,canonical_movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,created_at AS "createdAt",updated_at AS "updatedAt"';
 export async function movieReviews(movieId:string):Promise<Review[]> {
-  return (await getPool().query<Review>(`SELECT ${reviewColumns} FROM reviews WHERE movie_id=$1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100`,[movieId])).rows;
+  const identity = await movieIdentity(movieId);
+  return (await getPool().query<Review>(`${effectiveReviewsSql}
+    SELECT ${canonicalReviewColumns} FROM effective_reviews WHERE canonical_movie_id=$1
+    ORDER BY created_at DESC LIMIT 100`, [identity.canonicalId])).rows;
 }
 export async function userReview(userId:string,movieId:string):Promise<Review|null> {
-  return (await getPool().query<Review>(`SELECT ${reviewColumns} FROM reviews WHERE user_id=$1 AND movie_id=$2 AND deleted_at IS NULL`,[userId,movieId])).rows[0]??null;
+  const identity = await movieIdentity(movieId);
+  return (await getPool().query<Review>(`${effectiveReviewsSql}
+    SELECT ${canonicalReviewColumns} FROM effective_reviews WHERE user_id=$1 AND canonical_movie_id=$2`,
+    [userId, identity.canonicalId])).rows[0]??null;
 }
 export async function userReviews(userId:string):Promise<Review[]> {
-  return (await getPool().query<Review>(`SELECT ${reviewColumns} FROM reviews WHERE user_id=$1 AND deleted_at IS NULL ORDER BY updated_at DESC`,[userId])).rows;
+  return (await getPool().query<Review>(`${effectiveReviewsSql}
+    SELECT ${canonicalReviewColumns} FROM effective_reviews WHERE user_id=$1 ORDER BY updated_at DESC`,[userId])).rows;
 }
 export async function allReviews(page=1):Promise<Review[]> {
-  return (await getPool().query<Review>(`SELECT ${reviewColumns} FROM reviews WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 50 OFFSET $1`,[(Math.max(1,page)-1)*50])).rows;
+  return (await getPool().query<Review>(`${effectiveReviewsSql}
+    SELECT ${canonicalReviewColumns} FROM effective_reviews ORDER BY created_at DESC LIMIT 50 OFFSET $1`,
+    [(Math.max(1,page)-1)*50])).rows;
 }
 export async function activeReviewCount():Promise<number> {
-  return Number((await getPool().query<{count:string}>("SELECT COUNT(*)::text AS count FROM reviews WHERE deleted_at IS NULL")).rows[0]?.count??0);
+  return Number((await getPool().query<{count:string}>(
+    `${effectiveReviewsSql} SELECT COUNT(*)::text AS count FROM effective_reviews`)).rows[0]?.count??0);
 }
 export async function userFavorites(userId:string):Promise<string[]> {
-  return (await getPool().query<{movieId:string}>('SELECT movie_id AS "movieId" FROM favorites WHERE user_id=$1 ORDER BY created_at DESC',[userId])).rows.map(row=>row.movieId);
+  return (await getPool().query<{movieId:string}>(`SELECT canonical_id AS "movieId" FROM (
+    SELECT COALESCE(link.tmdb_id,f.movie_id) AS canonical_id,MAX(f.created_at) AS most_recent
+    FROM favorites f LEFT JOIN movie_identity_links link ON link.kobis_id=f.movie_id
+    WHERE f.user_id=$1 GROUP BY COALESCE(link.tmdb_id,f.movie_id)
+  ) favorite_films ORDER BY most_recent DESC`,[userId])).rows.map(row=>row.movieId);
 }
 export async function isFavorite(userId:string,movieId:string):Promise<boolean> {
-  return Boolean((await getPool().query("SELECT 1 FROM favorites WHERE user_id=$1 AND movie_id=$2",[userId,movieId])).rowCount);
+  const identity = await movieIdentity(movieId);
+  return Boolean((await getPool().query("SELECT 1 FROM favorites WHERE user_id=$1 AND movie_id=ANY($2::text[]) LIMIT 1",[userId,identity.ids])).rowCount);
 }
 export async function setFavorite(userId:string,movieId:string,active:boolean) {
-  if(active)await getPool().query("INSERT INTO favorites (user_id,movie_id,created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[userId,movieId,now()]);
-  else await getPool().query("DELETE FROM favorites WHERE user_id=$1 AND movie_id=$2",[userId,movieId]);
+  const identity = await movieIdentity(movieId);
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    if(active){
+      // Keep the original provider ID. If an incorrect admin link is undone,
+      // the member's pre-existing favorite returns to its original page.
+      await client.query("INSERT INTO favorites (user_id,movie_id,created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[userId,movieId,now()]);
+    }else await client.query("DELETE FROM favorites WHERE user_id=$1 AND movie_id=ANY($2::text[])",[userId,identity.ids]);
+    await client.query("COMMIT");
+  } catch(error){await client.query("ROLLBACK");throw error;}
+  finally{client.release();}
 }
 export async function saveReview(userId:string,displayName:string,movieId:string,rating:number,body:string) {
-  const timestamp=now();
-  const result=await getPool().query<{id:string}>(
-    "INSERT INTO reviews (id,movie_id,user_id,display_name,rating,body,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT(user_id,movie_id) DO UPDATE SET rating=excluded.rating,body=excluded.body,updated_at=excluded.updated_at,deleted_at=NULL,deleted_by=NULL WHERE reviews.deleted_at IS NULL OR reviews.deleted_by=excluded.user_id RETURNING id",
-    [crypto.randomUUID(),movieId,userId,displayName,rating,body,timestamp]);
-  if(!result.rows[0])throw new Error("REVIEW_REMOVED");
-  return result.rows[0].id;
+  const identity=await movieIdentity(movieId);
+  const client=await getPool().connect();
+  const newId=crypto.randomUUID();
+  try{
+    await client.query("BEGIN");
+    // Prevent concurrent writes through the two detail pages from creating a
+    // second active opinion for the same verified film and member.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[userId,identity.canonicalId]);
+    const existing=(await client.query<{id:string;deletedAt:number|null;deletedBy:string|null}>(
+      `SELECT id,deleted_at AS "deletedAt",deleted_by AS "deletedBy" FROM reviews
+       WHERE user_id=$1 AND movie_id=ANY($2::text[])
+       ORDER BY (deleted_at IS NULL) DESC,updated_at DESC,created_at DESC,id DESC FOR UPDATE`,
+      [userId,identity.ids])).rows;
+    if(existing.some(row=>row.deletedAt!==null&&row.deletedBy!==null&&row.deletedBy!==userId))throw new Error("REVIEW_REMOVED");
+    const selected=existing[0];
+    const timestamp=now();
+    if(selected){
+      await client.query(`UPDATE reviews SET display_name=$1,rating=$2,body=$3,updated_at=$4,
+        deleted_at=NULL,deleted_by=NULL WHERE id=$5`,[displayName,rating,body,timestamp,selected.id]);
+    }else{
+      await client.query(`INSERT INTO reviews(id,movie_id,user_id,display_name,rating,body,created_at,updated_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,[newId,movieId,userId,displayName,rating,body,timestamp]);
+    }
+    await client.query("COMMIT");
+    return selected?.id??newId;
+  }catch(error){await client.query("ROLLBACK");throw error;}
+  finally{client.release();}
 }
 export async function isAdmin(userId:string,_email?:string):Promise<boolean> {
   const result=await getPool().query<{role:string|null}>('SELECT role FROM "user" WHERE id=$1',[userId]);
@@ -195,12 +342,27 @@ export async function removeReview(reviewId:string,actorId:string,reason:string,
   const client=await getPool().connect();
   try {
     await client.query("BEGIN");
-    const review=(await client.query<{userId:string;deletedAt:number|null}>('SELECT user_id AS "userId",deleted_at AS "deletedAt" FROM reviews WHERE id=$1 FOR UPDATE',[reviewId])).rows[0];
+    const candidate=(await client.query<{userId:string;movieId:string}>(
+      'SELECT user_id AS "userId",movie_id AS "movieId" FROM reviews WHERE id=$1',[reviewId])).rows[0];
+    if(!candidate){await client.query("ROLLBACK");return "missing";}
+    if(!admin&&candidate.userId!==actorId){await client.query("ROLLBACK");return "forbidden";}
+    const link=(await client.query<VerifiedMovieLink>(
+      `SELECT ${movieLinkColumns} FROM movie_identity_links WHERE kobis_id=$1 OR tmdb_id=$1 LIMIT 1`,[candidate.movieId])).rows[0]??null;
+    const ids=linkedMovieIds(candidate.movieId,link);
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[candidate.userId,canonicalMovieId(candidate.movieId,link)]);
+    const review=(await client.query<{userId:string;deletedAt:number|null}>(
+      'SELECT user_id AS "userId",deleted_at AS "deletedAt" FROM reviews WHERE id=$1 FOR UPDATE',[reviewId])).rows[0];
     if(!review||review.deletedAt){await client.query("ROLLBACK");return "missing";}
     if(!admin&&review.userId!==actorId){await client.query("ROLLBACK");return "forbidden";}
+    const related=(await client.query<{id:string}>(
+      `SELECT id FROM reviews WHERE user_id=$1 AND movie_id=ANY($2::text[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
+      [review.userId,ids])).rows;
     const timestamp=now();
-    await client.query("UPDATE reviews SET deleted_at=$1,deleted_by=$2 WHERE id=$3",[timestamp,actorId,reviewId]);
-    await client.query("INSERT INTO moderation_audit (id,review_id,actor_id,action,reason,created_at) VALUES ($1,$2,$3,'delete',$4,$5)",[crypto.randomUUID(),reviewId,actorId,reason,timestamp]);
+    for(const row of related){
+      await client.query("UPDATE reviews SET deleted_at=$1,deleted_by=$2 WHERE id=$3",[timestamp,actorId,row.id]);
+      await client.query("INSERT INTO moderation_audit (id,review_id,actor_id,action,reason,created_at) VALUES ($1,$2,$3,'delete',$4,$5)",[crypto.randomUUID(),row.id,actorId,reason,timestamp]);
+      if(admin)await client.query("UPDATE review_reports SET status='actioned',resolved_at=$1,resolved_by=$2 WHERE review_id=$3 AND status='open'",[timestamp,actorId,row.id]);
+    }
     await client.query("COMMIT");
     return "removed";
   } catch(error){await client.query("ROLLBACK");throw error;}

@@ -134,3 +134,37 @@ test("auth emails can use Brevo without exposing a verification link to another 
     }
   }
 });
+
+test("email provider failures reject so the request can show a delivery error", async () => {
+  const originals = {
+    resend: process.env.RESEND_API_KEY,
+    brevo: process.env.BREVO_API_KEY,
+    from: process.env.EMAIL_FROM,
+    base: process.env.BETTER_AUTH_URL,
+    fetch: globalThis.fetch,
+  };
+  try {
+    delete process.env.RESEND_API_KEY;
+    process.env.BREVO_API_KEY = "test-brevo-key";
+    process.env.EMAIL_FROM = "CINEINDEX <hello@example.com>";
+    process.env.BETTER_AUTH_URL = "https://cineindex.example";
+    globalThis.fetch = async () => new Response("unavailable", { status: 503 });
+    await assert.rejects(sendAuthEmail({
+      to: "viewer@example.com",
+      subject: "CINEINDEX 이메일 인증",
+      action: "이메일 인증",
+      url: "https://cineindex.example/api/auth/verify-email?token=abc",
+    }), /EMAIL_DELIVERY_HTTP_503/);
+  } finally {
+    globalThis.fetch = originals.fetch;
+    for (const [key, value] of [
+      ["RESEND_API_KEY", originals.resend],
+      ["BREVO_API_KEY", originals.brevo],
+      ["EMAIL_FROM", originals.from],
+      ["BETTER_AUTH_URL", originals.base],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
