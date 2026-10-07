@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
+import { RankingMovieList } from "@/components/ranking-movie-list";
 import type { Movie } from "@/lib/catalog";
-import { movieHref } from "@/lib/movie-links";
-import { getRankingGenre, rankingGenres } from "@/lib/providers";
+import { getRankingGenre, getRankingMovieAges, rankingGenres } from "@/lib/providers";
 import { loadAllTimeRanking, loadCommunityRanking, loadPopularRanking } from "../ranking-data";
 import styles from "../rankings.module.css";
 
@@ -47,7 +47,7 @@ export default async function RankingDetailPage({ params, searchParams }: PagePr
   let warning: string | undefined;
   let failed = false;
   let unavailableCount = 0;
-  let scoreScale = "10";
+  let scoreScale: "5" | "10" = "10";
   let voteUnit = "표";
 
   if (kind === "community") {
@@ -88,6 +88,7 @@ export default async function RankingDetailPage({ params, searchParams }: PagePr
   const page = Math.max(1, Math.min(totalPages, rawPage));
   const firstIndex = (page - 1) * 20;
   const visible = rows.slice(firstIndex, firstIndex + 20);
+  const ages = getRankingMovieAges(visible.map(item => item.movie));
   const genreQuery = genre ? `?genre=${genre.id}` : "";
   const categoryHref = (category: RankingKind) => `/rankings/${category}${genreQuery}`;
   const pageHref = (number: number) => `/rankings/${kind}?${genre ? `genre=${genre.id}&` : ""}page=${number}`;
@@ -126,15 +127,12 @@ export default async function RankingDetailPage({ params, searchParams }: PagePr
         <span>{source} · 조회 시점 기준</span>
       </div>
       <p className="section-desc">{scope}</p>
+      <p className={styles.certificationNote}>한국 관람등급을 함께 표시합니다. 제공처에서 확인되지 않은 정보는 ‘등급 미확인’으로 안내합니다.</p>
       {warning ? <div className="inline-info" role="status">{warning}</div> : null}
       {unavailableCount > 0 ? <div className="inline-info" role="status">{genre ? `평가된 영화 ${unavailableCount}편은 장르 정보를 확인할 수 없어 장르별 순위에서 제외했습니다.` : `평가된 영화 ${unavailableCount}편의 상세 정보를 지금 불러오지 못해 순위에서 제외했습니다.`}</div> : null}
       {failed ? <div className="inline-alert" role="alert">평점 데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.</div> : null}
 
-      {visible.length ? <div className="rank-list">{visible.map((item, index) => <Link href={movieHref(item.movie.id)} className="rank-row" key={item.movie.id}>
-        <span className="rank-number">{String(firstIndex + index + 1).padStart(2, "0")}</span>
-        <div><h2>{item.movie.title}</h2><p>{item.movie.year || "연도 미상"}{item.movie.country !== "국가 미확인" ? " · " + item.movie.country : ""}{item.movie.genres.length ? " · " + item.movie.genres.join(" · ") : ""}</p></div>
-        <div className="rank-score"><strong>{item.score.toFixed(2)}</strong><span>보정 점수 / {scoreScale} · {item.voteCount.toLocaleString("ko-KR")}{voteUnit}</span></div>
-      </Link>)}</div> : <div className="empty-panel" role="status"><h2>{genre ? `${genre.name} 순위에 표시할 영화가 없습니다` : "지금 표시할 순위가 없습니다"}</h2><p>{failed || warning ? "순위 데이터를 다시 불러올 수 있을 때 확인해 주세요." : kind === "community" ? genre ? "현재 장르 정보를 확인한 평가 영화가 없습니다. 다른 장르도 살펴보세요." : "영화에 첫 평점이 등록되면 이곳에 순위가 나타납니다." : "현재 확인한 후보 중 순위 기준을 충족한 영화가 없습니다."}</p>{genre ? <Link href={`/rankings/${kind}`} className="outline-button">전체 장르 순위 보기</Link> : <Link href="/search" className="outline-button">영화 둘러보기</Link>}</div>}
+      {visible.length ? <RankingMovieList entries={visible} ages={ages} firstRank={firstIndex + 1} scale={scoreScale} voteUnit={voteUnit} headingLevel={2} /> : <div className="empty-panel" role="status"><h2>{genre ? `${genre.name} 순위에 표시할 영화가 없습니다` : "지금 표시할 순위가 없습니다"}</h2><p>{failed || warning ? "순위 데이터를 다시 불러올 수 있을 때 확인해 주세요." : kind === "community" ? genre ? "현재 장르 정보를 확인한 평가 영화가 없습니다. 다른 장르도 살펴보세요." : "영화에 첫 평점이 등록되면 이곳에 순위가 나타납니다." : "현재 확인한 후보 중 순위 기준을 충족한 영화가 없습니다."}</p>{genre ? <Link href={`/rankings/${kind}`} className="outline-button">전체 장르 순위 보기</Link> : <Link href="/search" className="outline-button">영화 둘러보기</Link>}</div>}
 
       {totalPages > 1 ? <nav className={styles.detailPagination} aria-label="순위 페이지">
         {page > 1 ? <Link href={pageHref(page - 1)}>이전</Link> : <span className={styles.disabledPage}>이전</span>}

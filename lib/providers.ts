@@ -6,6 +6,8 @@ import { rankExternalMovies } from "./ranking";
 import { getRankingGenre, movieMatchesRankingGenre, rankingGenres } from "./ranking-genres";
 import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, matchingSummariesAcrossPages, searchPageWindow, SEARCH_MAX_PAGES } from "./search-utils";
 import { unstable_cache } from "next/cache";
+import { koreanMovieAge, type MovieReleaseDates } from "./movie-certification";
+import { loadVisibleMovieAges } from "./ranking-presentation";
 
 export { getRankingGenre, rankingGenres } from "./ranking-genres";
 
@@ -16,28 +18,41 @@ const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(gen
 const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
 const certificationByAge:Record<string,string>={"전체 관람가":"ALL","12세 이상":"12","15세 이상":"15","19세 이상":"19"};
 type TmdbSummary={id:number;title:string;original_title:string;release_date?:string;overview?:string;poster_path?:string|null;genre_ids?:number[];origin_country?:string[];original_language?:string;vote_average?:number;vote_count?:number;adult?:boolean};
-type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:{results:{iso_3166_1:string;release_dates:{certification:string}[]}[]} };
+type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:MovieReleaseDates};
 
 export function tmdbReady(){return Boolean(process.env.TMDB_ACCESS_TOKEN);}
 export function kobisReady(){return Boolean(process.env.KOBIS_API_KEY);}
-async function tmdb<T>(path:string,params:Record<string,string>={}):Promise<T>{
+async function tmdb<T>(path:string,params:Record<string,string>={},options:{timeoutMs?:number;revalidate?:number}={}):Promise<T>{
   if(!process.env.TMDB_ACCESS_TOKEN) throw new Error("TMDB_NOT_CONFIGURED");
   // Count every attempted external call, including detail fan-out and cron sync.
   if(!await withinWriteLimit("upstream-global","tmdb-outbound",600))throw new Error("TMDB_UPSTREAM_LIMIT");
   const url=new URL(API+path);url.searchParams.set("language","ko-KR");
   for(const [key,value] of Object.entries(params)) if(value)url.searchParams.set(key,value);
-  const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.TMDB_ACCESS_TOKEN,Accept:"application/json"},signal:AbortSignal.timeout(8000),next:{revalidate:900}});
+  const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.TMDB_ACCESS_TOKEN,Accept:"application/json"},signal:AbortSignal.timeout(options.timeoutMs??8000),next:{revalidate:options.revalidate??900}});
   if(!response.ok)throw new Error("TMDB_HTTP_"+response.status);
   return response.json() as Promise<T>;
 }
 function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const countryCode=detail?.production_countries?.[0]?.iso_3166_1??m.origin_country?.[0];
   const genreIds=m.genre_ids ?? detail?.genres?.map(g=>g.id) ?? [];
-  const kr=detail?.release_dates?.results.find(r=>r.iso_3166_1==="KR");
-  const age=kr?.release_dates.map(r=>r.certification).find(Boolean)?.toUpperCase() || null;
-  const displayAge=age==="ALL"||age==="G"?"전체 관람가":age==="12"||age==="12+"?"12세 이상":age==="15"||age==="15+"?"15세 이상":age==="18"||age==="18+"||age==="19"||age==="19+"?"19세 이상":null;
+  const displayAge=koreanMovieAge(detail?.release_dates);
   // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
   return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
+}
+
+const cachedRankingAge=unstable_cache(async(id:string):Promise<string|null>=>{
+  const data=await tmdb<MovieReleaseDates>(`/movie/${id.slice(5)}/release_dates`,{},
+    {timeoutMs:2000,revalidate:86400});
+  return koreanMovieAge(data);
+},["ranking-korean-age-v1"],{revalidate:86400});
+
+export function getRankingMovieAges(movies:readonly Movie[]):Promise<Map<string,string|null>>{
+  return loadVisibleMovieAges(movies,async id=>{
+    if(!tmdbReady())return null;
+    // Failures are caught outside unstable_cache, so a timeout does not become
+    // a day-long cached absence. Missing KR certification is a valid result.
+    return cachedRankingAge(id);
+  });
 }
 function fromKobis(m:KobisMovieDetail):Movie{
   const year=Number(m.productionYear.slice(0,4))||Number(m.releaseDate.slice(0,4))||0;

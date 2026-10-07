@@ -1,0 +1,78 @@
+.list {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #303641;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.list li + li { border-top: 1px solid #303641; }
+
+.row {
+  display: grid;
+  grid-template-columns: 42px 88px minmax(0, 1fr) 150px;
+  gap: 24px;
+  align-items: center;
+  padding: 18px 24px;
+  background: #11151c;
+  text-decoration: none;
+  transition: background 150ms ease;
+}
+
+.row[data-top="true"] { background: linear-gradient(100deg, #211c16 0%, #14171d 30%, #11151c 70%); }
+.row:hover { background: #1b2029; }
+.row:focus-visible { outline: 2px solid #edb261; outline-offset: -3px; }
+
+.rank { font-size: 26px; font-weight: 750; color: #b7bfcc; font-variant-numeric: tabular-nums; }
+.row[data-top="true"] .rank { color: #edb261; }
+
+.poster { display: block; width: 88px; height: 132px; border-radius: 6px; overflow: hidden; background: #202630; }
+.posterImage { display: block; width: 100%; height: 100%; object-fit: cover; }
+.posterFallback { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #a7b0bf; }
+.posterFallback span { font-size: 11px; line-height: 1.5; text-align: center; }
+
+.info { min-width: 0; }
+.title { margin: 0 0 7px; font-size: 21px; line-height: 1.4; font-weight: 650; color: #f4f5f7; overflow-wrap: anywhere; }
+.metadata, .genres { margin: 0; font-size: 13px; line-height: 1.6; color: #afb8c7; }
+.genres { margin-top: 2px; }
+
+.ageBadge { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12px; line-height: 24px; color: #c3cbd7; }
+.ageIcon { display: inline-flex; justify-content: center; align-items: center; width: 24px; height: 24px; border-radius: 6px; font-weight: 800; font-size: 12px; line-height: 1; color: #102118; background: #91cdac; }
+.ageBadge[data-grade="all"] .ageIcon { font-size: 8px; }
+.ageBadge[data-grade="12"] .ageIcon { background: #91bce8; color: #10253c; }
+.ageBadge[data-grade="15"] .ageIcon { background: #e8c776; color: #33250b; }
+.ageBadge[data-grade="19"] .ageIcon { background: #dc9b95; color: #371817; }
+.ageBadge[data-grade="unknown"] { color: #9aa5b6; }
+
+.score { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.scoreLabel { font-size: 12px; color: #afb8c7; }
+.scoreValue { white-space: nowrap; color: #a6b0c0; font-size: 13px; }
+.scoreValue strong { color: #f4f5f7; font-size: 29px; line-height: 1.2; font-weight: 750; }
+.votes { font-size: 12px; color: #b2bdcd; }
+
+@media (max-width: 750px) {
+  .row { grid-template-columns: 32px 72px minmax(0, 1fr) 100px; gap: 16px; padding: 16px; }
+  .poster { width: 72px; height: 108px; }
+  .title { font-size: 19px; }
+  .rank { font-size: 23px; }
+  .scoreValue strong { font-size: 25px; }
+}
+
+@media (max-width: 550px) {
+  .row { grid-template-columns: 26px 58px minmax(0, 1fr); gap: 10px 12px; padding: 16px 12px; align-items: start; }
+  .rank { grid-row: 1 / 3; padding-top: 4px; font-size: 20px; }
+  .poster { grid-row: 1 / 3; width: 58px; height: 87px; }
+  .info { grid-column: 3; }
+  .title { margin-bottom: 5px; font-size: 17px; }
+  .metadata, .genres { font-size: 12px; }
+  .ageBadge { margin-top: 7px; gap: 5px; font-size: 11px; }
+  .ageIcon { width: 22px; height: 22px; }
+  .score { grid-column: 3; flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; }
+  .scoreLabel, .votes { font-size: 11px; }
+  .scoreValue { font-size: 11px; }
+  .scoreValue strong { font-size: 22px; }
+  .votes { flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) { .row { transition: none; } }

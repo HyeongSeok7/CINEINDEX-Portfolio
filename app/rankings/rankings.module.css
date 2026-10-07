@@ -127,3 +127,9 @@
     flex-basis: 100%;
   }
 }
+.certificationNote {
+  margin: 8px 0 0;
+  color: #afb8c7;
+  font-size: 13px;
+  line-height: 1.7;
+}
