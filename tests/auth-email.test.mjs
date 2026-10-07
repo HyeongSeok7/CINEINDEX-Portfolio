@@ -56,10 +56,13 @@ test("auth emails go to Resend and never send a token to a different origin", as
       subject: "CINEINDEX 이메일 인증",
       action: "이메일 인증",
       url: "https://cineindex.example/api/auth/verify-email?token=abc",
+      detail: "변경할 이메일 주소: <viewer2@example.com>",
     });
     assert.equal(calls, 1);
     assert.deepEqual(sent.to, ["viewer@example.com"]);
     assert.match(sent.text, /token=abc/);
+    assert.match(sent.text, /변경할 이메일 주소: <viewer2@example.com>/);
+    assert.match(sent.html, /변경할 이메일 주소: &lt;viewer2@example.com&gt;/);
 
     await assert.rejects(sendAuthEmail({
       to: "viewer@example.com",

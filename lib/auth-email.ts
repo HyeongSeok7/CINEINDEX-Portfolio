@@ -3,6 +3,7 @@ type AuthEmail = {
   subject: string;
   action: string;
   url: string;
+  detail?: string;
 };
 
 type EmailProvider = { kind: "resend" | "brevo"; apiKey: string; from: string };
@@ -50,15 +51,15 @@ function escapeHtml(value: string): string {
     .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-export async function sendAuthEmail({ to, subject, action, url }: AuthEmail): Promise<void> {
+export async function sendAuthEmail({ to, subject, action, url, detail }: AuthEmail): Promise<void> {
   const provider = emailProvider();
   if (!provider) throw new Error("EMAIL_NOT_CONFIGURED");
   const sender = parseSender(provider.from);
   const link = new URL(url);
   if (link.origin !== publicOrigin()) throw new Error("EMAIL_LINK_ORIGIN_MISMATCH");
 
-  const text = `CINEINDEX ${action}을 완료하려면 다음 링크를 열어 주세요.\n\n${link.href}\n\n이 요청을 하지 않았다면 이 메일을 무시하세요.`;
-  const html = `<p>CINEINDEX ${escapeHtml(action)}을 완료하려면 아래 링크를 열어 주세요.</p><p><a href="${escapeHtml(link.href)}">${escapeHtml(action)}하기</a></p><p>이 요청을 하지 않았다면 이 메일을 무시하세요.</p>`;
+  const text = `CINEINDEX ${action}을 완료하려면 다음 링크를 열어 주세요.\n${detail ? `\n${detail}\n` : ""}\n${link.href}\n\n이 요청을 하지 않았다면 이 메일을 무시하세요.`;
+  const html = `<p>CINEINDEX ${escapeHtml(action)}을 완료하려면 아래 링크를 열어 주세요.</p>${detail ? `<p>${escapeHtml(detail)}</p>` : ""}<p><a href="${escapeHtml(link.href)}">${escapeHtml(action)}하기</a></p><p>이 요청을 하지 않았다면 이 메일을 무시하세요.</p>`;
 
   const response = provider.kind === "resend"
     ? await fetch("https://api.resend.com/emails", {

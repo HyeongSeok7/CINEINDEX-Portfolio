@@ -34,6 +34,22 @@ export const auth = betterAuth({
     database: { validateSchema: false },
     ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
   },
+  user: {
+    changeEmail: emailReady ? {
+      enabled: true,
+      // A verified account must approve the request in its current inbox
+      // before Better Auth sends the second verification link to the new one.
+      async sendChangeEmailConfirmation({ user, newEmail, url }) {
+        await deliverEmail({
+          to: user.email,
+          subject: "CINEINDEX 이메일 변경 확인",
+          action: "이메일 변경 확인",
+          url,
+          detail: `변경할 이메일 주소: ${newEmail}`,
+        });
+      },
+    } : undefined,
+  },
   emailVerification: emailReady ? {
     sendOnSignUp: true,
     sendOnSignIn: true,
