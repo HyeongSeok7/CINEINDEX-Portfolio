@@ -6,7 +6,7 @@ import { canonicalMovieId, isKobisMovieId, isTmdbMovieId, linkedMovieIds, type V
 
 export type Review = {
   id: string; movieId: string; userId: string; displayName: string;
-  rating: number; body: string; createdAt: number; updatedAt: number;
+  rating: number; body: string; spoiler: boolean; createdAt: number; updatedAt: number;
 };
 const now = () => Math.floor(Date.now() / 1000);
 export function databaseReady() { return Boolean(process.env.DATABASE_URL); }
@@ -93,13 +93,13 @@ export async function removeVerifiedMovieLink(kobisId: string, tmdbId: string, a
 // One active opinion per member and verified film. Existing duplicate records
 // remain in the database for audit/history, but only the most recently edited
 // review participates in ratings and is shown to visitors.
-const effectiveReviewsSql = `WITH blocked_opinions AS (
+export const effectiveReviewsSql = `WITH blocked_opinions AS (
   SELECT DISTINCT r.user_id,COALESCE(link.tmdb_id,r.movie_id) AS canonical_movie_id
   FROM reviews r LEFT JOIN movie_identity_links link ON link.kobis_id=r.movie_id
   WHERE r.deleted_at IS NOT NULL AND r.deleted_by IS NOT NULL AND r.deleted_by<>r.user_id
 ), effective_reviews AS (
   SELECT DISTINCT ON (r.user_id,COALESCE(link.tmdb_id,r.movie_id))
-    r.id,r.movie_id,r.user_id,r.display_name,r.rating,r.body,r.created_at,r.updated_at,
+    r.id,r.movie_id,r.user_id,r.display_name,r.rating,r.body,r.spoiler,r.created_at,r.updated_at,
     COALESCE(link.tmdb_id,r.movie_id) AS canonical_movie_id
   FROM reviews r LEFT JOIN movie_identity_links link ON link.kobis_id=r.movie_id
   WHERE r.deleted_at IS NULL AND NOT EXISTS (
@@ -122,14 +122,18 @@ export async function cachedMovie(id: string, includeStale = false): Promise<Mov
     "SELECT payload FROM movie_cache WHERE id=$1 AND expires_at > $2", [id, cutoff]);
   return result.rows[0]?.payload ?? null;
 }
+const retainedMovieReferenceSql = `SELECT 1 FROM (
+  SELECT movie_id FROM reviews WHERE deleted_at IS NULL
+  UNION ALL SELECT movie_id FROM favorites UNION ALL SELECT movie_id FROM movie_records
+) records LEFT JOIN movie_identity_links link ON link.kobis_id=records.movie_id
+WHERE COALESCE(link.tmdb_id,records.movie_id)=movie_cache.id`;
 export async function cachedMoviesByIds(ids: string[], includeStale = false): Promise<Movie[]> {
   const uniqueIds = [...new Set(ids)].slice(0, 100);
   if (!uniqueIds.length) return [];
   const cutoff = includeStale ? now() - 14 * 86400 : now();
   const result = await getPool().query<{ payload: Movie }>(
     `SELECT payload FROM movie_cache WHERE id=ANY($1::text[])
-      AND (expires_at > $2 OR ($3::boolean AND EXISTS (
-        SELECT 1 FROM reviews WHERE reviews.movie_id=movie_cache.id AND reviews.deleted_at IS NULL)))`,
+      AND (expires_at > $2 OR ($3::boolean AND EXISTS (${retainedMovieReferenceSql})))`,
     [uniqueIds, cutoff, includeStale]);
   return result.rows.map(row => row.payload);
 }
@@ -149,7 +153,7 @@ export async function cacheMovies(movies: Movie[]) {
     for (const movie of movies.filter(movie => movie.source !== "kobis" && !isKobisMovieId(movie.id))) await client.query(
       "INSERT INTO movie_cache (id,payload,updated_at,expires_at) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at,expires_at=excluded.expires_at",
       [movie.id, JSON.stringify(movie), timestamp, timestamp + 7 * 86400]);
-    await client.query("DELETE FROM movie_cache WHERE expires_at < $1 AND NOT EXISTS (SELECT 1 FROM reviews WHERE reviews.movie_id=movie_cache.id AND reviews.deleted_at IS NULL)", [timestamp - 14 * 86400]);
+    await client.query(`DELETE FROM movie_cache WHERE expires_at < $1 AND NOT EXISTS (${retainedMovieReferenceSql})`, [timestamp - 14 * 86400]);
     await client.query("DELETE FROM api_rate_limits WHERE window_start < $1", [timestamp - 86400]);
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; }
@@ -246,7 +250,7 @@ export async function reviewedMoviesByGenre(genreName: string): Promise<Reviewed
     missingIds: missing.rows.map(row => row.movieId),
   };
 }
-const canonicalReviewColumns = 'id,canonical_movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,created_at AS "createdAt",updated_at AS "updatedAt"';
+const canonicalReviewColumns = 'id,canonical_movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,spoiler,created_at AS "createdAt",updated_at AS "updatedAt"';
 export async function movieReviews(movieId:string):Promise<Review[]> {
   const identity = await movieIdentity(movieId);
   return (await getPool().query<Review>(`${effectiveReviewsSql}
@@ -288,16 +292,19 @@ export async function setFavorite(userId:string,movieId:string,active:boolean) {
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",[userId,identity.canonicalId]);
     if(active){
       // Keep the original provider ID. If an incorrect admin link is undone,
       // the member's pre-existing favorite returns to its original page.
       await client.query("INSERT INTO favorites (user_id,movie_id,created_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[userId,movieId,now()]);
+      await client.query("UPDATE movie_records SET watched=false,watched_on=NULL WHERE user_id=$1 AND movie_id=ANY($2::text[])",[userId,identity.ids]);
+      await client.query("DELETE FROM movie_records WHERE user_id=$1 AND movie_id=ANY($2::text[]) AND NOT watched AND NOT hidden",[userId,identity.ids]);
     }else await client.query("DELETE FROM favorites WHERE user_id=$1 AND movie_id=ANY($2::text[])",[userId,identity.ids]);
     await client.query("COMMIT");
   } catch(error){await client.query("ROLLBACK");throw error;}
   finally{client.release();}
 }
-export async function saveReview(userId:string,displayName:string,movieId:string,rating:number,body:string) {
+export async function saveReview(userId:string,displayName:string,movieId:string,rating:number,body:string,spoiler=false) {
   const identity=await movieIdentity(movieId);
   const client=await getPool().connect();
   const newId=crypto.randomUUID();
@@ -315,11 +322,11 @@ export async function saveReview(userId:string,displayName:string,movieId:string
     const selected=existing[0];
     const timestamp=now();
     if(selected){
-      await client.query(`UPDATE reviews SET display_name=$1,rating=$2,body=$3,updated_at=$4,
-        deleted_at=NULL,deleted_by=NULL WHERE id=$5`,[displayName,rating,body,timestamp,selected.id]);
+      await client.query(`UPDATE reviews SET display_name=$1,rating=$2,body=$3,updated_at=$4,spoiler=$6,
+        deleted_at=NULL,deleted_by=NULL WHERE id=$5`,[displayName,rating,body,timestamp,selected.id,spoiler&&Boolean(body)]);
     }else{
-      await client.query(`INSERT INTO reviews(id,movie_id,user_id,display_name,rating,body,created_at,updated_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,[newId,movieId,userId,displayName,rating,body,timestamp]);
+      await client.query(`INSERT INTO reviews(id,movie_id,user_id,display_name,rating,body,created_at,updated_at,spoiler)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)`,[newId,movieId,userId,displayName,rating,body,timestamp,spoiler&&Boolean(body)]);
     }
     await client.query("COMMIT");
     return selected?.id??newId;

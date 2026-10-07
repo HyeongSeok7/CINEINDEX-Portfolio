@@ -15,13 +15,14 @@ export async function POST(request:Request){
   const movieId=typeof input.movieId==="string"?input.movieId:"";
   const rating=Number(input.rating);
   const comment=typeof input.body==="string"?input.body.trim():"";
+  if(input.spoiler!==undefined&&typeof input.spoiler!=="boolean")return jsonError("스포일러 표시가 올바르지 않습니다.",400);
   if(!movieId||movieId.length>80||!Number.isInteger(rating)||rating<1||rating>10||comment.length>1000)return jsonError("평점은 0.5~5점, 리뷰는 1000자 이내로 입력해 주세요.",400);
   try{
     if(!await withinWriteLimit(user.userId,"review",10))return jsonError("평점 수정 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",429);
     const movie=await getMovie(movieId,{throwOnUnavailable:true});
     if(!movie)return jsonError("해당 영화를 찾을 수 없습니다.",404);
     const displayName="관객 "+user.userId.slice(-6);
-    const id=await saveReview(user.userId,displayName,movieId,rating,comment);
+    const id=await saveReview(user.userId,displayName,movieId,rating,comment,input.spoiler===true);
     // KOBIS API results cannot be retained. A verified link may instead cache
     // the matching TMDB metadata for community rankings.
     try {

@@ -339,3 +339,19 @@ export async function getKobisMovieDetail(movieCode:string):Promise<{movie:Kobis
     }};
   }catch{return {movie:null,error:"공식 영화 정보를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
 }
+
+// Used only for a member's title search; do not persist KOBIS response payloads.
+export async function findKobisMovieIds(title:string):Promise<{ids:string[];error?:string}>{
+  if(!kobisReady())return {ids:[],error:"박스오피스 영화 제목을 검색할 수 없습니다. 영화 코드로도 찾을 수 있습니다."};
+  try{
+    if(!await withinPublicLimit("library-kobis-search",30,600)||!await withinWriteLimit("upstream-global","kobis-outbound",180))throw new Error("KOBIS_SEARCH_LIMIT");
+    const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieList.json");
+    url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("movieNm",title.slice(0,80));url.searchParams.set("itemPerPage","100");
+    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
+    if(!response.ok)throw new Error("KOBIS_SEARCH_HTTP");
+    const data=await response.json() as {movieListResult?:{totCnt?:number;movieList?:{movieCd?:string}[]};faultInfo?:unknown};
+    if(data.faultInfo||!Array.isArray(data.movieListResult?.movieList))throw new Error("KOBIS_SEARCH_RESPONSE");
+    const ids=data.movieListResult.movieList.filter(item=>/^\d{8}$/.test(item.movieCd??"")).map(item=>"kobis-"+item.movieCd);
+    return {ids,error:Number(data.movieListResult.totCnt)>100?"박스오피스 제목 검색은 제공처 결과 100편까지 확인했습니다. 더 구체적인 제목을 입력해 주세요.":undefined};
+  }catch{return {ids:[],error:"일부 박스오피스 영화의 제목 검색을 완료하지 못했습니다. 잠시 후 다시 검색하거나 영화 코드를 입력해 주세요."};}
+}

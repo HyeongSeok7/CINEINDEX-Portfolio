@@ -40,10 +40,10 @@ export function rankMovies(movies:Movie[],stats:Map<string,ReviewStat>,favoriteI
 // ranking. A small overlap penalty introduces variety without changing the
 // published rating order or outweighing a large difference in score.
 export function selectPersonalRecommendations(
-  movies:Movie[],stats:Map<string,ReviewStat>,favoriteIds:string[],ownReviews:RankingInputReview[],limit=6,
+  movies:Movie[],stats:Map<string,ReviewStat>,favoriteIds:string[],ownReviews:RankingInputReview[],limit=6,excludedIds:string[]=[],
 ):RankedMovie[]{
   if(limit<=0)return [];
-  const seen=new Set([...favoriteIds,...ownReviews.map(review=>review.movieId)]);
+  const seen=new Set([...favoriteIds,...ownReviews.map(review=>review.movieId),...excludedIds]);
   const candidates=rankMovies(movies,stats,favoriteIds,ownReviews,true)
     .filter(item=>!seen.has(item.movie.id))
     .filter(item=>item.stats||(item.movie.source==="tmdb"&&(item.movie.externalVotes??0)>=20));

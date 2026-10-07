@@ -31,3 +31,11 @@ test("personal recommendations introduce genre variety when scores are close", (
   const selected = selectPersonalRecommendations(titles, new Map(), ["liked"], [], 3);
   assert.deepEqual(selected.map(item => item.movie.id), ["drama-1", "drama-2", "comedy"]);
 });
+
+test("watched films without ratings and hidden recommendations are excluded and can return after undo", () => {
+  const titles = [movie("watched", ["드라마"]), movie("hidden", ["드라마"]), movie("eligible", ["드라마"])];
+  const selected = selectPersonalRecommendations(titles, new Map(), [], [], 6, ["watched", "hidden"]);
+  assert.deepEqual(selected.map(item => item.movie.id), ["eligible"]);
+  const restored = selectPersonalRecommendations(titles, new Map(), [], [], 6, ["watched"]);
+  assert.equal(restored.some(item => item.movie.id === "hidden"), true);
+});

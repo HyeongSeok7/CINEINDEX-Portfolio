@@ -1,0 +1,268 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { Pool } from "pg";
+
+if (!process.env.TEST_DATABASE_URL) {
+  test(
+    "library database integration (requires TEST_DATABASE_URL)",
+    { skip: true },
+    () => {},
+  );
+} else {
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier))
+          return nextResolve(specifier + ".ts", context);
+        throw error;
+      }
+    },
+  });
+  const schemaName =
+    "cineindex_test_" + crypto.randomUUID().replaceAll("-", "");
+  // Neon pooled endpoints reject startup search_path; isolate tests through
+  // the direct endpoint instead. No production tables are used by this pool.
+  const testConnection = new URL(process.env.TEST_DATABASE_URL);
+  if (testConnection.hostname.endsWith(".neon.tech"))
+    testConnection.hostname = testConnection.hostname.replace("-pooler.", ".");
+  const adminPool = new Pool({
+    connectionString: process.env.TEST_DATABASE_URL,
+    max: 1,
+  });
+  const pool = new Pool({
+    connectionString: testConnection.href,
+    options: "-c search_path=" + schemaName,
+    max: 4,
+  });
+  const schemaSql = await readFile(
+    new URL("../db/pg-schema.sql", import.meta.url),
+    "utf8",
+  );
+  globalThis.cineindexPool = pool;
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  const data = await import("../lib/data.ts");
+  const library = await import("../lib/library-data.ts");
+  const filters = (view = "saved", q = "", sort = "recent", page = 1) => ({
+    view,
+    q,
+    sort,
+    page,
+  });
+
+  before(async () => {
+    await adminPool.query(`CREATE SCHEMA "${schemaName}"`);
+    await pool.query(
+      'CREATE TABLE "user"(id text PRIMARY KEY,role text,email text)',
+    );
+    await pool.query(
+      'INSERT INTO "user"(id,role,email) VALUES ($1,$2,$3),($4,$5,$6)',
+      [
+        "member-a",
+        "user",
+        "a@example.invalid",
+        "member-b",
+        "user",
+        "b@example.invalid",
+      ],
+    );
+    // A real pre-upgrade row checks that the additive migration preserves data.
+    await pool.query(`CREATE TABLE reviews(id text PRIMARY KEY,movie_id text NOT NULL,user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      display_name text NOT NULL,rating integer NOT NULL,body text NOT NULL DEFAULT '',created_at bigint NOT NULL,updated_at bigint NOT NULL,
+      deleted_at bigint,deleted_by text,UNIQUE(user_id,movie_id))`);
+    await pool.query(
+      "INSERT INTO reviews VALUES ('legacy','tmdb-1','member-a','관객',8,'기존 리뷰',1,1,NULL,NULL)",
+    );
+    await pool.query(schemaSql);
+    await pool.query(schemaSql);
+    for (let index = 1; index <= 28; index++) {
+      await pool.query("INSERT INTO favorites VALUES ($1,$2,$3)", [
+        "member-a",
+        `tmdb-${index}`,
+        index,
+      ]);
+      await pool.query("INSERT INTO movie_cache VALUES ($1,$2::jsonb,$3,$4)", [
+        `tmdb-${index}`,
+        JSON.stringify({
+          id: `tmdb-${index}`,
+          title:
+            index === 3
+              ? "100% 영화"
+              : `Movie ${String(index).padStart(2, "0")}`,
+          originalTitle: `Original ${index}`,
+          genres: ["드라마"],
+          source: "tmdb",
+        }),
+        1,
+        1,
+      ]);
+    }
+    await pool.query("INSERT INTO favorites VALUES ('member-b','tmdb-99',100)");
+  });
+  after(async () => {
+    await pool.end();
+    // The target is generated here and validated before removing test data.
+    assert.match(schemaName, /^cineindex_test_[a-f0-9]{32}$/);
+    await adminPool.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
+    await adminPool.end();
+    delete globalThis.cineindexPool;
+  });
+
+  test("additive migration preserves old reviews and initializes their spoiler flag", async () => {
+    const review = await data.userReview("member-a", "tmdb-1");
+    assert.equal(review.body, "기존 리뷰");
+    assert.equal(review.spoiler, false);
+  });
+  test("library pagination searches all own rows and never returns another member's data", async () => {
+    const page = await library.userLibrary(
+      "member-a",
+      filters("saved", "", "recent", 2),
+    );
+    assert.equal(page.total, 28);
+    assert.equal(page.items.length, 12);
+    assert.equal(page.totalPages, 3);
+    assert.equal(page.items[0].movieId, "tmdb-16");
+    const last = await library.userLibrary(
+      "member-a",
+      filters("saved", "", "recent", 999),
+    );
+    assert.equal(last.page, 3);
+    assert.equal(last.items.length, 4);
+    const literal = await library.userLibrary(
+      "member-a",
+      filters("saved", "100%"),
+    );
+    assert.deepEqual(
+      literal.items.map((row) => row.movieId),
+      ["tmdb-3"],
+    );
+    assert.equal(
+      (await library.userLibrary("member-a", filters("saved", "tmdb-99")))
+        .total,
+      0,
+    );
+    const title = await library.userLibrary(
+      "member-a",
+      filters("saved", "Movie", "title"),
+    );
+    assert.equal(title.items[0].title, "Movie 01");
+  });
+  test("watched and hidden settings share a verified identity, undo independently and survive repeated writes", async () => {
+    await pool.query(
+      "INSERT INTO movie_identity_links VALUES ('kobis-00000001','tmdb-1','member-a',1,'테스트용 검증 근거')",
+    );
+    await pool.query(
+      "INSERT INTO favorites VALUES ('member-a','kobis-00000001',100)",
+    );
+    await library.setMovieRecord(
+      "member-a",
+      "kobis-00000001",
+      "watched",
+      true,
+      "2024-02-29",
+    );
+    assert.equal(await data.isFavorite("member-a", "tmdb-1"), false);
+    assert.deepEqual(await library.movieRecord("member-a", "tmdb-1"), {
+      watched: true,
+      watchedOn: "2024-02-29",
+      hidden: false,
+    });
+    await library.setMovieRecord("member-a", "tmdb-1", "hidden", true, null);
+    await library.setMovieRecord("member-a", "tmdb-1", "watched", false, null);
+    assert.deepEqual(await library.movieRecord("member-a", "kobis-00000001"), {
+      watched: false,
+      watchedOn: null,
+      hidden: true,
+    });
+    let signals = await library.recommendationSignals("member-a");
+    assert.equal(signals.hiddenIds.includes("tmdb-1"), true);
+    await library.setMovieRecord(
+      "member-a",
+      "kobis-00000001",
+      "hidden",
+      false,
+      null,
+    );
+    signals = await library.recommendationSignals("member-a");
+    assert.equal(signals.excludedIds.includes("tmdb-1"), false);
+    await library.setMovieRecord("member-a", "tmdb-2", "watched", true, null);
+    await library.setMovieRecord("member-a", "tmdb-2", "watched", true, null);
+    assert.equal(
+      (await library.userLibrary("member-a", filters("watched"))).total,
+      1,
+    );
+    await data.setFavorite("member-a", "tmdb-2", true);
+    assert.equal(
+      (await library.movieRecord("member-a", "tmdb-2")).watched,
+      false,
+    );
+  });
+  test("concurrent watch and save writes cannot put a film in both lists", async () => {
+    await Promise.all([
+      data.setFavorite("member-a", "tmdb-4", true),
+      library.setMovieRecord("member-a", "tmdb-4", "watched", true, null),
+    ]);
+    const [favorite, record] = await Promise.all([
+      data.isFavorite("member-a", "tmdb-4"),
+      library.movieRecord("member-a", "tmdb-4"),
+    ]);
+    assert.notEqual(favorite, record.watched);
+  });
+  test("spoiler changes preserve rating behavior and reviews can be searched and sorted", async () => {
+    await data.saveReview(
+      "member-a",
+      "관객",
+      "tmdb-5",
+      10,
+      "반전이 있는 결말",
+      true,
+    );
+    const review = await data.userReview("member-a", "tmdb-5");
+    assert.equal(review.spoiler, true);
+    assert.equal(
+      (await library.userLibrary("member-a", filters("reviews", "결말")))
+        .items[0].movieId,
+      "tmdb-5",
+    );
+    assert.equal(
+      (await library.userLibrary("member-a", filters("ratings", "", "rating")))
+        .items[0].rating,
+      10,
+    );
+    await data.saveReview("member-a", "관객", "tmdb-5", 10, "", true);
+    assert.equal((await data.userReview("member-a", "tmdb-5")).spoiler, false);
+    assert.equal((await data.reviewStats()).get("tmdb-5").count, 1);
+  });
+  test("account deletion cascades into watched and hidden records", async () => {
+    await library.setMovieRecord("member-b", "tmdb-99", "watched", true, null);
+    await library.setMovieRecord("member-b", "tmdb-99", "hidden", true, null);
+    await pool.query('DELETE FROM "user" WHERE id=$1', ["member-b"]);
+    assert.equal(
+      (await pool.query("SELECT 1 FROM movie_records WHERE user_id='member-b'"))
+        .rowCount,
+      0,
+    );
+  });
+  test("sync retains old TMDB metadata referenced through a verified KOBIS watch record", async () => {
+    await pool.query(
+      "INSERT INTO movie_identity_links VALUES ('kobis-00000028','tmdb-28','member-a',1,'테스트용 검증 근거')",
+    );
+    await library.setMovieRecord(
+      "member-a",
+      "kobis-00000028",
+      "watched",
+      true,
+      null,
+    );
+    assert.equal((await data.cachedMoviesByIds(["tmdb-28"], true)).length, 1);
+    await data.cacheMovies([]);
+    assert.equal(
+      (await pool.query("SELECT 1 FROM movie_cache WHERE id='tmdb-28'"))
+        .rowCount,
+      1,
+    );
+  });
+}

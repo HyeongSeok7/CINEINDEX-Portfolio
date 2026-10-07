@@ -52,7 +52,7 @@ export default function MethodologyPage() {
       <section className={styles.section} id="personal">
         <p className={styles.kicker}>04 / FOR YOU</p>
         <h2>나를 위한 추천</h2>
-        <p>로그인한 이용자의 즐겨찾기와 높은 평점(5점 만점에 3.5점 이상)을 장르 선호로 반영합니다. 이미 즐겨찾기나 평가를 남긴 영화는 추천 목록에서 제외합니다.</p>
+        <p>로그인한 이용자의 보고 싶은 영화와 높은 평점(5점 만점에 3.5점 이상)을 장르 선호로 반영합니다. 이미 저장·평가한 영화, 본 영화와 관심 없음으로 표시한 작품은 개인 추천에서 제외합니다. 관심 없음 표시는 내 취향에서 해제할 수 있으며 공개 순위에는 영향을 주지 않습니다.</p>
         <div className={styles.grid}>
           <div className={styles.card}><h3>기본 점수</h3><p>사이트 이용자 보정 점수가 있으면 그 점수를 사용합니다. 없으면 TMDB 보정 점수를 5점 만점으로 환산하고, 둘 다 없으면 기준값 3.5점을 사용합니다.</p></div>
           <div className={styles.card}><h3>취향 점수</h3><p>선호 장르와 일치하는 정도에 따라 기본 점수에 보너스를 더합니다. 장르별 반영량과 전체 보너스(최대 0.8점)에는 상한이 있습니다.</p></div>

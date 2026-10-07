@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   UNIQUE (user_id, movie_id)
 );
 CREATE INDEX IF NOT EXISTS idx_reviews_movie_active ON reviews(movie_id, deleted_at);
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS spoiler boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS favorites (
   user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -20,6 +21,18 @@ CREATE TABLE IF NOT EXISTS favorites (
   PRIMARY KEY (user_id, movie_id)
 );
 CREATE INDEX IF NOT EXISTS idx_favorites_movie ON favorites(movie_id);
+
+CREATE TABLE IF NOT EXISTS movie_records (
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  movie_id text NOT NULL,
+  watched boolean NOT NULL DEFAULT false,
+  watched_on date,
+  hidden boolean NOT NULL DEFAULT false,
+  updated_at bigint NOT NULL,
+  PRIMARY KEY (user_id, movie_id),
+  CHECK (watched OR watched_on IS NULL)
+);
+CREATE INDEX IF NOT EXISTS idx_movie_records_user_updated ON movie_records(user_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS moderation_audit (
   id text PRIMARY KEY,

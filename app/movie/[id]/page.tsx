@@ -3,6 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
+import { MovieRecordControls } from "@/components/movie-record-controls";
+import { ReviewBody } from "@/components/review-body";
+import { movieRecord, type MovieRecord } from "@/lib/library-data";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
 import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
@@ -45,6 +48,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   const [user, related] = await Promise.all([getCurrentUser(), moviesInSameGenre(movie)]);
   let reviews: Review[] = [];
   let favorite = false;
+  let record: MovieRecord = { watched: false, watchedOn: null, hidden: false };
   let own: Review | null = null;
   let score: null | { count: number; average: number } = null;
   let linkedKobisId: string | null = null;
@@ -52,15 +56,17 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   try {
     const identity=await movieIdentity(id);
     linkedKobisId=identity.link?.kobisId??null;
-    const [list, stats, fav, mine] = await Promise.all([
+    const [list, stats, fav, mine, savedRecord] = await Promise.all([
       movieReviews(id),
       reviewStats(),
       user ? isFavorite(user.userId, id) : false,
       user ? userReview(user.userId, id) : null,
+      user ? movieRecord(user.userId, id) : record,
     ]);
     reviews = list;
     favorite = fav;
     own = mine;
+    record = savedRecord;
     score = stats.get(identity.canonicalId) ?? null;
   } catch (error) {
     console.error("movie-data", error);
@@ -88,7 +94,8 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
           <FavoriteButton key={id + ":" + favorite} movieId={id} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} />
           <Link href={user ? "#my-rating" : ratingSignInPath} className="solid-button">{own ? "내 평점 수정하기" : user ? "내 평점 남기기" : "로그인하고 평가하기"}</Link>
         </div> : null}
-        {!dataError ? <p className={styles.actionHelp}>저장한 영화는 마이 리스트에 모입니다. 평점은 이용자 순위에, 저장하거나 높게 평가한 영화는 내 추천에 반영됩니다.</p> : null}
+        {!dataError ? <MovieRecordControls key={`${id}:${record.watched}:${record.watchedOn}:${record.hidden}`} movieId={id} initialWatched={record.watched} initialWatchedOn={record.watchedOn} initialHidden={record.hidden} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}
+        {!dataError ? <p className={styles.actionHelp}>내 취향에서 보고 싶은 영화와 본 영화를 따로 관리할 수 있습니다. 저장하거나 높게 평가한 영화의 장르는 개인 추천에 반영됩니다.</p> : null}
         {movie.source === "demo" ? <p className="detail-source">시연용 영화 정보입니다. 외부 평점·관람등급은 임의로 채우지 않았습니다.</p> : <p className="detail-source">영화 정보와 외부 평점: TMDB. TMDB API를 사용하지만 TMDB의 보증·인증을 받은 서비스는 아닙니다.</p>}
         {linkedKobisId ? <p className="detail-source">같은 작품으로 검증된 <Link href={`/box-office/movie/${linkedKobisId.slice(6)}`}>KOBIS 박스오피스 영화 정보</Link>와 이 사이트 평점·보관함을 공유합니다.</p> : null}
       </div>
@@ -96,11 +103,11 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
     <div className="review-layout">
       <section id="my-rating" className={styles.ratingSection}>
         <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own ? "내 평점 수정하기" : "내 평점 남기기"}</h2></div>{own && !dataError ? <DeleteOwnReviewButton id={own.id} /> : null}</div>
-        {dataError ? <div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath + "#my-rating"} className="outline-button">다시 시도</Link></div> : <ReviewForm key={own?.id ?? "new"} movieId={id} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body} />}
+        {dataError ? <div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath + "#my-rating"} className="outline-button">다시 시도</Link></div> : <ReviewForm key={own?.id ?? "new"} movieId={id} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body} initialSpoiler={own?.spoiler} />}
       </section>
       <section>
         <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2>관객 리뷰 <span>{dataError ? "—" : score?.count ?? reviews.length}</span></h2></div></div>
-        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div>{review.body ? <p>{review.body}</p> : <p className="muted-text">평점만 남겼습니다.</p>}<div className="flex-wrap"><small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small>{review.userId !== user?.userId ? <ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}</div></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
+        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div><ReviewBody body={review.body} spoiler={review.spoiler} /><div className="flex-wrap"><small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small>{review.userId !== user?.userId ? <ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}</div></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
       </section>
     </div>
     <section className={styles.relatedSection} aria-labelledby="related-heading">
