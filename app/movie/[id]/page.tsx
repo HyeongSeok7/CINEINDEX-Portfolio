@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MovieDetailPoster } from "@/components/movie-detail-poster";
+import { MovieExtras } from "@/components/movie-extras";
 import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
@@ -105,6 +106,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
         {linkedKobisId ? <p className="detail-source">같은 작품으로 검증된 <Link href={`/box-office/movie/${linkedKobisId.slice(6)}`}>KOBIS 박스오피스 영화 정보</Link>와 이 사이트 평점·보관함을 공유합니다.</p> : null}
       </div>
     </div>
+    {movie.source === "tmdb" ? <MovieExtras movieId={id} title={movie.title} /> : null}
     <div className="review-layout">
       <section id="my-rating" className={styles.ratingSection}>
         <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own ? "내 평점 수정하기" : "내 평점 남기기"}</h2></div>{own && !dataError ? <DeleteOwnReviewButton id={own.id} /> : null}</div>

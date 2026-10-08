@@ -1,10 +1,12 @@
 import { getPool } from "./pg";
 import { effectiveReviewsSql, movieIdentity } from "./data";
+import { statisticsMonthWindow, type LibraryStatistics } from "./library-statistics";
 import {
   escapeLike,
   LIBRARY_PAGE_SIZE,
   type LibraryFilters,
   type LibraryView,
+  koreaToday,
 } from "./library-utils";
 
 export type MovieRecord = {
@@ -44,7 +46,8 @@ const librarySql = `${effectiveReviewsSql}, own_reviews AS (
     COALESCE(r.watched,false) AS watched,r.watched_on,COALESCE(r.hidden,false) AS hidden,
     opinion.id AS review_id,opinion.rating,COALESCE(opinion.body,'') AS body,COALESCE(opinion.spoiler,false) AS spoiler,
     GREATEST(COALESCE(r.updated_at,0),COALESCE(f.created_at,0),COALESCE(opinion.updated_at,0)) AS updated_at,
-    COALESCE(opinion.updated_at,0) AS review_updated_at,COALESCE(f.created_at,0) AS saved_at
+    COALESCE(opinion.updated_at,0) AS review_updated_at,COALESCE(f.created_at,0) AS saved_at,
+    CASE WHEN jsonb_typeof(mc.payload->'genres')='array' THEN mc.payload->'genres' ELSE '[]'::jsonb END AS genres
   FROM film_ids ids LEFT JOIN record_films r ON r.movie_id=ids.movie_id
     LEFT JOIN favorite_films f ON f.movie_id=ids.movie_id LEFT JOIN own_reviews opinion ON opinion.canonical_movie_id=ids.movie_id
     LEFT JOIN movie_cache mc ON mc.id=ids.movie_id
@@ -58,6 +61,43 @@ const viewConditions: Record<LibraryView, string> = {
 };
 const itemColumns = `movie_id AS "movieId",title,original_title AS "originalTitle",saved,watched,watched_on AS "watchedOn",hidden,
   review_id AS "reviewId",rating,body,spoiler,updated_at AS "updatedAt"`;
+
+export async function userLibraryStatistics(userId: string, today = koreaToday()): Promise<LibraryStatistics> {
+  const window = statisticsMonthWindow(today);
+  // One snapshot over all of this member's canonical films. No search, page
+  // limit, external API, or shared cache can affect personal statistics.
+  const result = await getPool().query<{ stats: LibraryStatistics }>(`${librarySql},
+    watched_genres AS (
+      SELECT DISTINCT movie_id,trim(genre #>> '{}') AS name
+      FROM library CROSS JOIN LATERAL jsonb_array_elements(genres) AS genre
+      WHERE watched AND jsonb_typeof(genre)='string' AND trim(genre #>> '{}')<>''
+    ), month_counts AS (
+      SELECT to_char(month,'YYYY-MM') AS month,COUNT(l.movie_id)::int AS count
+      FROM generate_series($2::date,$3::date,'1 month'::interval) AS month
+      LEFT JOIN library l ON l.watched AND left(l.watched_on,7)=to_char(month,'YYYY-MM')
+      GROUP BY month ORDER BY month
+    ), genre_counts AS (
+      SELECT name,COUNT(*)::int AS count FROM watched_genres GROUP BY name ORDER BY count DESC,name ASC LIMIT 5
+    ), rating_counts AS (
+      SELECT bucket AS rating,COUNT(l.movie_id)::int AS count FROM generate_series(1,10) AS bucket
+      LEFT JOIN library l ON l.rating=bucket GROUP BY bucket ORDER BY bucket
+    ), top_rated AS (
+      SELECT movie_id AS "movieId",title,rating FROM library WHERE rating IS NOT NULL
+      ORDER BY rating DESC,review_updated_at DESC,movie_id ASC LIMIT 5
+    )
+    SELECT jsonb_build_object(
+      'watchedCount',(SELECT COUNT(*)::int FROM library WHERE watched),
+      'ratedCount',(SELECT COUNT(*)::int FROM library WHERE rating IS NOT NULL),
+      'watchedThisMonth',(SELECT COUNT(*)::int FROM library WHERE watched AND watched_on >= $3::text AND watched_on < $4::text),
+      'undatedCount',(SELECT COUNT(*)::int FROM library WHERE watched AND watched_on IS NULL),
+      'unknownGenreCount',(SELECT COUNT(*)::int FROM library l WHERE l.watched AND NOT EXISTS (SELECT 1 FROM watched_genres g WHERE g.movie_id=l.movie_id)),
+      'months',COALESCE((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.month) FROM month_counts m),'[]'::jsonb),
+      'genres',COALESCE((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.count DESC,g.name) FROM genre_counts g),'[]'::jsonb),
+      'ratings',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.rating) FROM rating_counts r),'[]'::jsonb),
+      'topRated',COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.rating DESC,t."movieId") FROM top_rated t),'[]'::jsonb)
+    ) AS stats`, [userId, window.firstMonth, window.currentMonth, window.nextMonth]);
+  return result.rows[0].stats;
+}
 
 export async function userLibrary(
   userId: string,

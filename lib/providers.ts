@@ -9,6 +9,7 @@ import { unstable_cache } from "next/cache";
 import { koreanMovieAge, type MovieReleaseDates } from "./movie-certification";
 import { loadVisibleMovieAges } from "./ranking-presentation";
 import { loadVisibleBoxOfficeMetadata, plausiblePosterCandidate, selectBoxOfficePoster, type BoxOfficeMetadata, type PosterCandidate, type PosterReference } from "./box-office-presentation";
+import { normalizeWatchAvailability, selectOfficialTrailer, optionalMovieExtra } from "./movie-extras";
 
 export { getRankingGenre, rankingGenres } from "./ranking-genres";
 
@@ -39,6 +40,31 @@ function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const displayAge=koreanMovieAge(detail?.release_dates);
   // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
   return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
+}
+
+const cachedWatchAvailability = unstable_cache(async (movieId: string) => {
+  const payload = await tmdb<unknown>(`/movie/${movieId}/watch/providers`, {}, { timeoutMs: 3000, revalidate: 21600 });
+  return normalizeWatchAvailability(payload, movieId);
+}, ["movie-watch-availability-kr-v1"], { revalidate: 21600 });
+
+const cachedOfficialTrailer = unstable_cache(async (movieId: string) => {
+  const korean = selectOfficialTrailer(await tmdb<unknown>(`/movie/${movieId}/videos`, { language: "ko-KR" }, { timeoutMs: 3000, revalidate: 86400 }));
+  if (korean) return korean;
+  return selectOfficialTrailer(await tmdb<unknown>(`/movie/${movieId}/videos`, { language: "en-US" }, { timeoutMs: 3000, revalidate: 86400 }));
+}, ["movie-official-trailer-v1"], { revalidate: 86400 });
+
+export function getMovieWatchAvailability(id: string) {
+  return optionalMovieExtra(async () => {
+    if (!tmdbReady() || !/^tmdb-[1-9]\d{0,11}$/.test(id)) throw new Error("MOVIE_EXTRA_UNAVAILABLE");
+    return cachedWatchAvailability(id.slice(5));
+  });
+}
+
+export function getMovieOfficialTrailer(id: string) {
+  return optionalMovieExtra(async () => {
+    if (!tmdbReady() || !/^tmdb-[1-9]\d{0,11}$/.test(id)) throw new Error("MOVIE_EXTRA_UNAVAILABLE");
+    return cachedOfficialTrailer(id.slice(5));
+  });
 }
 
 const cachedRankingAge=unstable_cache(async(id:string):Promise<string|null>=>{

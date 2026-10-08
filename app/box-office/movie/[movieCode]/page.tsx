@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MovieDetailPoster } from "@/components/movie-detail-poster";
+import { MovieExtras } from "@/components/movie-extras";
 import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
@@ -121,6 +122,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
         </dl>
       </section>
       <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. 포스터는 같은 작품임을 확인할 수 있는 경우 TMDB에서 보완하며, 줄거리는 KOBIS에서 제공하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a><Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link><NaverMovieSearchButton title={movie.title}/>{linkedTmdbId?<Link className="outline-button" href={`/movie/${linkedTmdbId}`}>검증된 TMDB 영화 정보 보기</Link>:null}</div></div>
+      <MovieExtras movieId={linkedTmdbId} title={movie.title} />
       <section className={styles.ratingOverview} aria-labelledby="box-movie-rating-title">
         <div className={styles.ratingCopy}>
           <p className="section-kicker">CINEINDEX 이용자 평가</p>

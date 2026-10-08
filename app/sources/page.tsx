@@ -23,6 +23,7 @@ export default function SourcesPage() {
         <section className={styles.card}>
           <p className={styles.sourceLabel}>TMDB</p>
           <h2>영화 정보와 외부 평점</h2>
+          <p>영화 상세의 공식 예고편도 TMDB에서 조회하며 한국어 YouTube 예고편을 우선합니다. 한국 시청처 정보는 TMDB와 제휴한 <a className={styles.textLink} href="https://www.justwatch.com/kr" target="_blank" rel="noopener noreferrer">JustWatch</a>가 제공합니다. 구독·무료·광고 포함·대여·구매를 구분하며, 실제 이용 가능 여부와 가격은 각 서비스에서 확인해 주세요.</p>
           <p>제목, 줄거리, 포스터, 장르, 제작 국가, 개봉 연도, TMDB 평균 평점과 투표 수를 TMDB API에서 가져옵니다. 검색 및 영화 상세 화면에도 TMDB를 사용합니다. 관람 등급은 한국 출시 정보가 제공될 때만 표시합니다.</p>
           <p>TMDB 평가 순위는 인기 영화 목록, 역대 영화 추천은 평점 상위 영화 목록을 후보로 사용합니다. 두 순위 모두 먼저 6페이지(최대 약 120편)를 조회하고, 순위에 넣을 수 있는 영화가 100편보다 적으면 최대 10페이지(약 200편)까지 추가 조회합니다. 메인 순위에는 장르 제한 없는 Top 10, 각 상세 순위에는 전체 또는 선택 장르의 결과를 최대 100위까지 표시합니다. 장르를 고르면 TMDB 영화 탐색 API에서 인기순 또는 평점순으로 해당 장르의 후보를 별도로 조회합니다. 장르별 후보도 최대 10페이지(약 200편)까지이며, 실제 조회 페이지와 후보 수를 화면에 밝힙니다. 평점 상위 순위와 그 장르별 목록에는 200표 이상·단편 제외 조건을 적용합니다. 다큐멘터리는 전체 평점 상위 순위에서 제외하지만 해당 장르를 직접 고르면 포함합니다. TV 영화 장르도 선택할 수 있습니다. 어느 순위도 전체 영화를 전수 비교한 결과는 아닙니다.</p>
           <p><a className={styles.textLink} href="https://developer.themoviedb.org/reference/discover-movie" target="_blank" rel="noopener noreferrer">TMDB 영화 탐색 API 안내</a></p>

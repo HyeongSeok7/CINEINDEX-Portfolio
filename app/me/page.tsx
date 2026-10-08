@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { LibraryStatistics, LibraryStatisticsLoading } from "@/components/library-statistics";
 import { SiteHeader } from "@/components/site-header";
 import { MovieCard } from "@/components/movie-card";
 import { FavoriteButton } from "@/components/movie-actions";
@@ -243,6 +245,9 @@ export default async function MyPage({
             ) : null}
           </div>
         </div>
+        <Suspense fallback={<LibraryStatisticsLoading />}>
+          <LibraryStatistics userId={user.userId} />
+        </Suspense>
         {showRecommendations ? (
           <section aria-labelledby="personal-title">
             <div className="section-head">

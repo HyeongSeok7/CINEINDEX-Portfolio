@@ -246,6 +246,43 @@ if (!process.env.TEST_DATABASE_URL) {
       0,
     );
   });
+  test("statistics cover all own films, deduplicate verified identities and exclude undated or unknown metadata from breakdowns", async () => {
+    await pool.query(`INSERT INTO "user" VALUES ('stats-owner','user','stats@example.invalid'),('stats-other','user','other@example.invalid')`);
+    await pool.query(`INSERT INTO movie_identity_links VALUES ('kobis-00000901','tmdb-901','stats-owner',1,'통계용 검증된 동일 작품')`);
+    for (const [id, title, genres] of [["tmdb-901", "첫 영화", ["드라마", "드라마", "SF"]], ["tmdb-902", "둘째 영화", ["드라마"]]]) {
+      await pool.query("INSERT INTO movie_cache VALUES ($1,$2::jsonb,1,1)", [id, JSON.stringify({ id, title, genres, source: "tmdb" })]);
+    }
+    await pool.query(`INSERT INTO movie_records VALUES
+      ('stats-owner','kobis-00000901',true,'2026-01-31',false,1),
+      ('stats-owner','tmdb-901',true,'2026-02-01',false,2),
+      ('stats-owner','tmdb-902',true,'2026-02-28',false,3),
+      ('stats-owner','kobis-00000903',true,NULL,false,4),
+      ('stats-other','tmdb-999',true,'2026-02-01',false,5)`);
+    await data.saveReview("stats-owner", "관객", "kobis-00000901", 6, "");
+    await data.saveReview("stats-owner", "관객", "tmdb-901", 10, "");
+    await data.saveReview("stats-owner", "관객", "tmdb-902", 8, "");
+    await data.saveReview("stats-owner", "관객", "tmdb-904", 9, "평점만 등록");
+    await data.saveReview("stats-other", "다른 관객", "tmdb-999", 1, "다른 회원");
+    const stats = await library.userLibraryStatistics("stats-owner", "2026-02-28");
+    assert.equal(stats.watchedCount, 3);
+    assert.equal(stats.ratedCount, 3, "a rating must not imply watched, and linked source IDs count once");
+    assert.equal(stats.watchedThisMonth, 2);
+    assert.equal(stats.undatedCount, 1);
+    assert.equal(stats.unknownGenreCount, 1);
+    assert.equal(stats.months.length, 6);
+    assert.deepEqual(stats.months.at(-1), { month: "2026-02", count: 2 });
+    assert.equal(stats.months.find(month => month.month === "2026-01").count, 0);
+    assert.deepEqual(stats.genres, [{ name: "드라마", count: 2 }, { name: "SF", count: 1 }]);
+    assert.equal(stats.ratings.reduce((sum, bucket) => sum + bucket.count, 0), 3);
+    assert.equal(stats.ratings.find(bucket => bucket.rating === 10).count, 1);
+    assert.deepEqual(stats.topRated.map(film => film.movieId), ["tmdb-901", "tmdb-904", "tmdb-902"]);
+    const empty = await library.userLibraryStatistics("missing-member", "2026-02-28");
+    assert.equal(empty.watchedCount, 0);
+    assert.equal(empty.ratedCount, 0);
+    assert.deepEqual(empty.genres, []);
+    assert.deepEqual(empty.topRated, []);
+    assert.ok(empty.months.every(month => month.count === 0));
+  });
   test("sync retains old TMDB metadata referenced through a verified KOBIS watch record", async () => {
     await pool.query(
       "INSERT INTO movie_identity_links VALUES ('kobis-00000028','tmdb-28','member-a',1,'테스트용 검증 근거')",

@@ -1,0 +1,49 @@
+.section { background: #141820; border: 1px solid #363d48; border-radius: 8px; margin: 4px 0 32px; }
+.summary { align-items: center; cursor: pointer; display: flex; flex-wrap: wrap; gap: 20px; list-style: none; padding: 22px 24px; }
+.summary::-webkit-details-marker { display: none; }
+.summary:focus-visible { outline: 2px solid #e8ac63; outline-offset: 4px; }
+.heading { align-items: center; display: flex; flex: 1; gap: 13px; min-width: 215px; }
+.heading > svg, .loading > svg { color: #e8ac63; flex: none; }
+.heading strong { color: #f1eee8; display: block; font-size: 19px; font-weight: 600; }
+.heading small { color: #9fa7b4; display: block; font-size: 12px; margin-top: 5px; }
+.summaryStats { display: flex; flex-wrap: wrap; gap: 18px; }
+.summaryStats > span { color: #b1b8c4; font-size: 12px; white-space: nowrap; }
+.summaryStats b { color: #f0bd7e; font-size: 22px; font-weight: 600; margin-left: 5px; }
+.expand { align-items: center; color: #c3c7ce; display: flex; font-size: 12px; gap: 7px; }
+.section[open] .expand svg { transform: rotate(180deg); }
+.whenOpen, .section[open] .whenClosed { display: none; }
+.section[open] .whenOpen { display: inline; }
+.body { border-top: 1px solid #333b46; padding: 24px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { background: #191e27; border: 1px solid #323a47; border-radius: 6px; min-width: 0; padding: 18px; }
+.card h3, .topRated h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.caption, .note { color: #a0a9b7; font-size: 11px; line-height: 1.6; margin: 0; }
+.note { margin-top: 18px; }
+.barChart { display: flex; gap: 8px; height: 155px; list-style: none; margin: 20px 0 0; padding: 0; }
+.barChart li { align-items: center; display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.value { color: #d3d9e1; font-size: 11px; }
+.barTrack { align-items: flex-end; background: #252c38; border-radius: 3px; display: flex; flex: 1; overflow: hidden; width: min(100%, 30px); }
+.barTrack > span { background: linear-gradient(0deg, #a76c34, #edb36f); border-radius: 3px; width: 100%; }
+.barLabel { color: #aab4c4; font-size: 11px; white-space: nowrap; }
+.ratingChart { gap: 5px; }
+.ratingChart .barTrack { width: min(100%, 22px); }
+.genreList { display: grid; gap: 15px; list-style: none; margin: 22px 0 0; padding: 0; }
+.genreList li { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr) auto; }
+.genreList li > span:first-child { color: #d5d9e0; font-size: 12px; }
+.genreList strong { color: #c6ced9; font-size: 11px; font-weight: 500; }
+.genreTrack { background: #29313e; border-radius: 2px; grid-column: 1 / -1; height: 5px; overflow: hidden; }
+.genreTrack > span { background: #d3a06a; display: block; height: 100%; }
+.empty { color: #b3bdcb; font-size: 13px; line-height: 1.7; margin: 18px 0; }
+.topRated { margin-top: 24px; }
+.topRated ol { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; margin: 14px 0 0; padding: 0; }
+.topRated a { align-items: center; border: 1px solid #333b47; border-radius: 5px; display: flex; gap: 12px; padding: 13px 15px; }
+.topRated a:hover, .topRated a:focus-visible { border-color: #b9874d; }
+.topRated a > span { flex: 1; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topRated strong { color: #edb674; font-size: 15px; white-space: nowrap; }
+.topRated small { color: #9da6b3; font-size: 10px; font-weight: 400; }
+.topRated svg { color: #aab3c1; flex: none; }
+.loading { align-items: center; background: #141820; border: 1px solid #363d48; border-radius: 8px; display: flex; flex-wrap: wrap; font-size: 13px; gap: 12px; margin: 4px 0 32px; padding: 22px 24px; }
+.loading span { color: #aab4c4; }
+.loading a { color: #e8ac63; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .summaryStats { gap: 14px; } }
+@media (max-width: 600px) { .summary { gap: 15px; padding: 18px; } .heading { flex: 1; flex-basis: 0; min-width: 0; } .heading strong { font-size: 17px; } .heading small { font-size: 11px; } .expand { flex: none; order: 1; } .summaryStats { flex-basis: 100%; justify-content: space-between; order: 2; } .summaryStats b { font-size: 20px; } .body { padding: 16px; } .topRated ol { grid-template-columns: minmax(0, 1fr); } }
