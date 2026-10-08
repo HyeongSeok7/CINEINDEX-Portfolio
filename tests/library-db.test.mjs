@@ -283,6 +283,41 @@ if (!process.env.TEST_DATABASE_URL) {
     assert.deepEqual(empty.topRated, []);
     assert.ok(empty.months.every(month => month.count === 0));
   });
+  test("public review pagination covers more than 100 reviews, shares verified identities and clamps pages after moderation or deletion", async () => {
+    await pool.query(`INSERT INTO "user"(id,role,email)
+      SELECT 'page-member-' || n,'user','page-' || n || '@example.invalid' FROM generate_series(1,103) n`);
+    await pool.query(`INSERT INTO movie_identity_links VALUES ('kobis-00000980','tmdb-980','member-a',1,'리뷰 페이지 검증용 동일 작품')`);
+    await pool.query(`INSERT INTO reviews(id,movie_id,user_id,display_name,rating,body,created_at,updated_at,spoiler)
+      SELECT 'page-review-' || LPAD(n::text,3,'0'),'tmdb-980','page-member-' || n,'테스트 관객',8,
+        '리뷰 ' || n,1000,1000,n%3=0 FROM generate_series(1,103) n`);
+    await pool.query(`INSERT INTO reviews(id,movie_id,user_id,display_name,rating,body,created_at,updated_at,spoiler) VALUES
+      ('page-review-duplicate','kobis-00000980','page-member-103','테스트 관객',10,'최신 의견',1000,2000,true),
+      ('page-review-other-film','tmdb-981','page-member-1','테스트 관객',4,'다른 영화',2000,2000,false)`);
+    await pool.query(`UPDATE reviews SET deleted_at=3000,deleted_by='member-a' WHERE id='page-review-102'`);
+    const first = await data.movieReviewPage("tmdb-980");
+    assert.equal(first.total, 102, "duplicate opinions and moderated reviews do not inflate counts");
+    assert.equal(first.totalPages, 21);
+    assert.equal(first.page, 1);
+    assert.equal(first.items.length, 5);
+    assert.deepEqual(first.items.map(review => review.id), ["page-review-duplicate", "page-review-101", "page-review-100", "page-review-099", "page-review-098"]);
+    assert.equal(first.items[0].spoiler, true);
+    assert.equal(first.items[0].rating, 10);
+    assert.deepEqual(await data.movieReviewPage("kobis-00000980"), first);
+    const second = await data.movieReviewPage("tmdb-980", 2);
+    assert.equal(second.page, 2);
+    assert.ok(second.items.every(review => !first.items.some(previous => previous.id === review.id)));
+    const last = await data.movieReviewPage("tmdb-980", 999_999_999);
+    assert.equal(last.page, 21);
+    assert.deepEqual(last.items.map(review => review.id), ["page-review-002", "page-review-001"]);
+    assert.deepEqual(await data.movieReviewPage("tmdb-980", NaN), first);
+    await pool.query(`UPDATE reviews SET deleted_at=3000,deleted_by=user_id WHERE id IN ('page-review-001','page-review-002')`);
+    const afterDeletion = await data.movieReviewPage("tmdb-980", 21);
+    assert.equal(afterDeletion.total, 100);
+    assert.equal(afterDeletion.page, 20);
+    assert.equal(afterDeletion.totalPages, 20);
+    assert.equal(afterDeletion.items.length, 5);
+    assert.deepEqual(await data.movieReviewPage("tmdb-982", 999), { total: 0, page: 1, totalPages: 1, items: [] });
+  });
   test("sync retains old TMDB metadata referenced through a verified KOBIS watch record", async () => {
     await pool.query(
       "INSERT INTO movie_identity_links VALUES ('kobis-00000028','tmdb-28','member-a',1,'테스트용 검증 근거')",

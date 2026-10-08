@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, ArrowRight, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MovieDetailPoster } from "@/components/movie-detail-poster";
 import { MovieExtras } from "@/components/movie-extras";
 import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
-import { ReviewBody } from "@/components/review-body";
+import { MovieReviews } from "@/components/movie-reviews";
 import { movieRecord, type MovieRecord } from "@/lib/library-data";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
-import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
 import { getMovie, MovieTemporarilyUnavailableError, searchCatalog } from "@/lib/providers";
 import { demoMovies, genres, type Movie } from "@/lib/catalog";
-import { isFavorite, movieIdentity, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
+import { isFavorite, movieIdentity, movieReviewPage, reviewStats, userReview, type Review, type MovieReviewPage } from "@/lib/data";
+import { parseReviewPage } from "@/lib/review-pagination";
 import styles from "./movie-detail.module.css";
 import { kobisCodeFromId } from "@/lib/movie-links";
 
@@ -31,8 +31,11 @@ async function moviesInSameGenre(movie: Movie): Promise<Movie[]> {
     .slice(0, 3);
 }
 
-export default async function MoviePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function MoviePage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ reviewPage?: string | string[] }>;
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const kobisCode=kobisCodeFromId(id);
   if(kobisCode)redirect("/box-office/movie/"+kobisCode);
   let movie: Awaited<ReturnType<typeof getMovie>>;
@@ -49,7 +52,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
   const hasExternalScore = movie.source === "tmdb" && (movie.externalVotes ?? 0) > 0 && typeof movie.externalRating === "number";
   const ratingSignInPath = signInPath(moviePath + "#my-rating");
   const [user, related] = await Promise.all([getCurrentUser(), moviesInSameGenre(movie)]);
-  let reviews: Review[] = [];
+  let reviews: MovieReviewPage | null = null;
   let favorite = false;
   let record: MovieRecord = { watched: false, watchedOn: null, hidden: false };
   let own: Review | null = null;
@@ -60,7 +63,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
     const identity=await movieIdentity(id);
     linkedKobisId=identity.link?.kobisId??null;
     const [list, stats, fav, mine, savedRecord] = await Promise.all([
-      movieReviews(id),
+      movieReviewPage(id, parseReviewPage(query.reviewPage)),
       reviewStats(),
       user ? isFavorite(user.userId, id) : false,
       user ? userReview(user.userId, id) : null,
@@ -112,10 +115,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
         <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own ? "내 평점 수정하기" : "내 평점 남기기"}</h2></div>{own && !dataError ? <DeleteOwnReviewButton id={own.id} /> : null}</div>
         {dataError ? <div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath + "#my-rating"} className="outline-button">다시 시도</Link></div> : <ReviewForm key={own?.id ?? "new"} movieId={id} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body} initialSpoiler={own?.spoiler} />}
       </section>
-      <section>
-        <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2>관객 리뷰 <span>{dataError ? "—" : score?.count ?? reviews.length}</span></h2></div></div>
-        {dataError ? <div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div> : reviews.length ? <><div className="review-list">{reviews.map(review => <article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor" /> {(review.rating / 2).toFixed(1)} / 5</span></div><ReviewBody body={review.body} spoiler={review.spoiler} /><div className="flex-wrap"><small>{new Date(review.createdAt * 1000).toLocaleDateString("ko-KR")}</small>{review.userId !== user?.userId ? <ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}</div></article>)}</div>{score && score.count > reviews.length ? <p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p> : null}</> : <div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점을 남겨 보세요.</p></div>}
-      </section>
+      <MovieReviews data={reviews} error={dataError} moviePath={moviePath} userId={user?.userId} />
     </div>
     <section className={styles.relatedSection} aria-labelledby="related-heading">
       <div className="section-head"><div><p className="section-kicker">다음 영화 찾기</p><h2 id="related-heading">같은 장르에서 더 보기</h2></div>{browseGenre ? <Link className="section-link" href={"/search?genre=" + encodeURIComponent(browseGenre)}>{browseGenre} 영화 모두 보기 <ArrowRight size={15} /></Link> : <Link className="section-link" href="/search">영화 더 보기 <ArrowRight size={15} /></Link>}</div>

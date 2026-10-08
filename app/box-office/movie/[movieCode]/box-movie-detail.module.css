@@ -113,12 +113,6 @@
   scroll-margin-top: 24px;
 }
 
-.reviewLimit {
-  color: #aeb1b8;
-  font-size: 13px;
-  margin-top: 16px;
-}
-
 @media (max-width: 900px) {
   .hero {
     gap: 28px;

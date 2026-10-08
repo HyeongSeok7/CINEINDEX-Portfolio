@@ -3,6 +3,7 @@ import { bayesianScore, type ReviewStat } from "./ranking";
 import { rankingGenreNames } from "./ranking-genres";
 import { getPool } from "./pg";
 import { canonicalMovieId, isKobisMovieId, isTmdbMovieId, linkedMovieIds, type VerifiedMovieLink } from "./movie-identity";
+import { MOVIE_REVIEWS_PAGE_SIZE, parseReviewPage } from "./review-pagination";
 
 export type Review = {
   id: string; movieId: string; userId: string; displayName: string;
@@ -258,11 +259,28 @@ export async function reviewedMoviesByGenre(genreName: string): Promise<Reviewed
   };
 }
 const canonicalReviewColumns = 'id,canonical_movie_id AS "movieId",user_id AS "userId",display_name AS "displayName",rating,body,spoiler,created_at AS "createdAt",updated_at AS "updatedAt"';
-export async function movieReviews(movieId:string):Promise<Review[]> {
+export type MovieReviewPage = { items: Review[]; total: number; page: number; totalPages: number };
+
+export async function movieReviewPage(movieId: string, requestedPage = 1): Promise<MovieReviewPage> {
   const identity = await movieIdentity(movieId);
-  return (await getPool().query<Review>(`${effectiveReviewsSql}
-    SELECT ${canonicalReviewColumns} FROM effective_reviews WHERE canonical_movie_id=$1
-    ORDER BY created_at DESC LIMIT 100`, [identity.canonicalId])).rows;
+  // Count, clamp and select in one snapshot, including an empty result after deletion.
+  const result = await getPool().query<MovieReviewPage>(`${effectiveReviewsSql}, film_reviews AS (
+    SELECT * FROM effective_reviews WHERE canonical_movie_id=$1
+  ), review_count AS (
+    SELECT COUNT(*)::int AS total FROM film_reviews
+  ), page_count AS (
+    SELECT total,GREATEST(1,CEIL(total::numeric / $3)::int) AS "totalPages" FROM review_count
+  ), current_page AS (
+    SELECT total,"totalPages",LEAST($2::int,"totalPages") AS page FROM page_count
+  )
+  SELECT current_page.*,COALESCE((
+    SELECT json_agg(paged ORDER BY paged."createdAt" DESC,paged.id DESC) FROM (
+      SELECT ${canonicalReviewColumns} FROM film_reviews
+      ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET ((current_page.page-1)*$3)
+    ) paged
+  ),'[]'::json) AS items FROM current_page`,
+  [identity.canonicalId, parseReviewPage(requestedPage), MOVIE_REVIEWS_PAGE_SIZE]);
+  return result.rows[0];
 }
 export async function userReview(userId:string,movieId:string):Promise<Review|null> {
   const identity = await movieIdentity(movieId);

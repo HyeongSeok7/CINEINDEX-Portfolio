@@ -1,18 +1,18 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MovieDetailPoster } from "@/components/movie-detail-poster";
 import { MovieExtras } from "@/components/movie-extras";
 import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
-import { ReviewBody } from "@/components/review-body";
+import { MovieReviews } from "@/components/movie-reviews";
 import { movieRecord, type MovieRecord } from "@/lib/library-data";
 import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
-import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
-import { isFavorite, movieIdentity, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
+import { isFavorite, movieIdentity, movieReviewPage, reviewStats, userReview, type Review, type MovieReviewPage } from "@/lib/data";
+import { parseReviewPage } from "@/lib/review-pagination";
 import { getBoxOffice, getBoxOfficeMoviePoster, getKobisMovieDetail } from "@/lib/providers";
 import styles from "./box-movie-detail.module.css";
 
@@ -30,7 +30,7 @@ async function BoxOfficePoster({title,poster}:{title:string;poster:Promise<strin
 
 export default async function BoxOfficeMoviePage({params,searchParams}:{
   params:Promise<{movieCode:string}>;
-  searchParams:Promise<{date?:string|string[]}>;
+  searchParams:Promise<{date?:string|string[];reviewPage?:string|string[]}>;
 }){
   const [{movieCode},query]=await Promise.all([params,searchParams]);
   const requestedDate=typeof query.date==="string"&&/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(query.date)?query.date:undefined;
@@ -46,7 +46,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
   const movie=detail.movie;
   const entry=office?.entries.find(item=>item.movieCode===movieCode);
   const officialHref="https://www.kobis.or.kr/kobis/business/mast/mvie/searchMovieList.do";
-  let reviews:Review[]=[];
+  let reviews:MovieReviewPage|null=null;
   let own:Review|null=null;
   let score:null|{count:number;average:number}=null;
   let favorite=false;
@@ -58,7 +58,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
       const identity=await movieIdentity(movieId);
       linkedTmdbId=identity.link?.tmdbId??null;
       const [list,stats,mine,saved,savedRecord]=await Promise.all([
-        movieReviews(movieId),
+        movieReviewPage(movieId,parseReviewPage(query.reviewPage)),
         reviewStats(),
         user?userReview(user.userId,movieId):Promise.resolve(null),
         user?isFavorite(user.userId,movieId):Promise.resolve(false),
@@ -144,10 +144,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
           <div className="section-head"><div><p className="section-kicker">내 기록</p><h2>{own?"내 평점 수정하기":"내 평점 남기기"}</h2></div>{own&&!dataError?<DeleteOwnReviewButton id={own.id}/>:null}</div>
           {dataError?<div className="empty-panel"><p>내 평점을 불러온 뒤 다시 이용해 주세요.</p><Link href={moviePath+"#my-rating"} className="outline-button">다시 시도</Link></div>:<ReviewForm key={own?.id??"new"} movieId={movieId} signedIn={Boolean(user)} signInPath={ratingSignInPath} initialRating={own?.rating} initialBody={own?.body} initialSpoiler={own?.spoiler}/>}
         </section>
-        <section aria-labelledby="box-movie-reviews-title">
-          <div className="section-head"><div><p className="section-kicker">이용자 의견</p><h2 id="box-movie-reviews-title">이용자 후기 <span>{dataError?"—":score?.count??reviews.length}</span></h2></div></div>
-          {dataError?<div className="empty-panel"><p>리뷰를 잠시 불러올 수 없습니다.</p></div>:reviews.length?<><div className="review-list">{reviews.map(review=><article className="review-item" key={review.id}><div><strong>{review.displayName}</strong><span><Star size={14} fill="currentColor"/> {(review.rating/2).toFixed(1)} / 5</span></div><ReviewBody body={review.body} spoiler={review.spoiler}/><div className="flex-wrap"><small>{new Date(review.createdAt*1000).toLocaleDateString("ko-KR")}</small>{review.userId!==user?.userId?<ReportReviewButton reviewId={review.id} signedIn={Boolean(user)} signInPath={signInPath(moviePath)}/>:null}</div></article>)}</div>{score&&score.count>reviews.length?<p className={styles.reviewLimit}>최근 리뷰 {reviews.length}개를 표시합니다.</p>:null}</>:<div className="empty-panel"><p>아직 리뷰가 없습니다. 첫 평점과 후기를 남겨 보세요.</p></div>}
-        </section>
+        <MovieReviews data={reviews} error={dataError} moviePath={moviePath} userId={user?.userId} title="이용자 후기" />
       </div>
     </>}
   </div></main>;
