@@ -97,7 +97,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
           <FavoriteButton key={id + ":" + favorite} movieId={id} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} />
           <Link href={user ? "#my-rating" : ratingSignInPath} className="solid-button">{own ? "내 평점 수정하기" : user ? "내 평점 남기기" : "로그인하고 평가하기"}</Link>
           </> : null}
-          <NaverMovieSearchButton title={movie.title} year={movie.year}/>
+          <NaverMovieSearchButton title={movie.title}/>
         </div>
         {!dataError ? <MovieRecordControls key={`${id}:${record.watched}:${record.watchedOn}:${record.hidden}`} movieId={id} initialWatched={record.watched} initialWatchedOn={record.watchedOn} initialHidden={record.hidden} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}
         {!dataError ? <p className={styles.actionHelp}>내 취향에서 보고 싶은 영화와 본 영화를 따로 관리할 수 있습니다. 저장하거나 높게 평가한 영화의 장르는 개인 추천에 반영됩니다.</p> : null}
