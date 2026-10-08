@@ -1,0 +1,19 @@
+.button {
+  color: #e4e9e5;
+  text-decoration: none;
+}
+
+.mark {
+  align-items: center;
+  background: #03a94d;
+  border-radius: 3px;
+  color: #fff;
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-weight: 900;
+  height: 17px;
+  justify-content: center;
+  line-height: 1;
+  width: 17px;
+}

@@ -365,7 +365,7 @@ function tmdbPosterCandidate(movie:TmdbDetail):PosterCandidate{
     directors:(movie.credits?.crew??[]).filter(person=>person.job==="Director").flatMap(person=>[person.name,person.original_name].filter((name):name is string=>Boolean(name))),image:poster};
 }
 
-async function boxOfficePoster(movie:KobisMovieDetail|null,verifiedTmdbId?:string):Promise<string|null>{
+export async function getBoxOfficeMoviePoster(movie:KobisMovieDetail|null,verifiedTmdbId?:string):Promise<string|null>{
   if(!tmdbReady())return null;
   try{
     if(verifiedTmdbId&&/^tmdb-[1-9]\d*$/.test(verifiedTmdbId)){
@@ -395,7 +395,7 @@ export async function getBoxOfficeMetadata(entries:readonly BoxOfficeEntry[]):Pr
   const verified=new Map(links.map(link=>[link.kobisId,link.tmdbId]));
   return loadVisibleBoxOfficeMetadata(entries,async code=>{
     const {movie}=await getKobisMovieDetail(code,{timeoutMs:3500});
-    const image=await boxOfficePoster(movie,verified.get("kobis-"+code));
+    const image=await getBoxOfficeMoviePoster(movie,verified.get("kobis-"+code));
     return {image,age:movie?.audienceRating??null,genres:movie?.genres??[],nations:movie?.nations??[]};
   });
 }

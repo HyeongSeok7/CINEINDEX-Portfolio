@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
+import { MovieDetailPoster } from "@/components/movie-detail-poster";
+import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
 import { ReviewBody } from "@/components/review-body";
@@ -77,7 +79,7 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
     <Link href="/search" className="back-link"><ArrowLeft size={16} /> 영화 찾기로</Link>
     {dataError ? <div className="inline-alert" role="alert">사이트 평점과 내 기록을 잠시 불러올 수 없습니다. <Link href={moviePath}>다시 시도</Link></div> : null}
     <div className="detail-grid">
-      <div className="detail-art">{movie.image ? <img src={movie.image} alt={movie.title + " 포스터"} /> : <div className="detail-placeholder"><span>CINEINDEX</span><strong>{movie.originalTitle}</strong></div>}</div>
+      <div className={styles.posterColumn}><MovieDetailPoster src={movie.image??null} title={movie.title}/></div>
       <div className="detail-main">
         <p className="section-kicker">{movie.source === "demo" ? "시연용 영화 정보" : "TMDB 영화 정보"}</p>
         <h1>{movie.title}</h1>
@@ -90,10 +92,13 @@ export default async function MoviePage({ params }: { params: Promise<{ id: stri
           <div><span>TMDB 이용자 평점</span><strong>{hasExternalScore ? movie.externalRating?.toFixed(1) : "—"} <small>/ 10</small></strong><small>{hasExternalScore ? movie.externalVotes?.toLocaleString("ko-KR") + "명 투표 · 외부 제공 점수" : "제공된 평점 없음"}</small></div>
         </div>
         <p className={styles.ratingHelp}>두 평점은 평가한 사람과 점수 기준이 달라 따로 표시합니다.</p>
-        {!dataError ? <div className={styles.actions}>
+        <div className={styles.actions}>
+          {!dataError ? <>
           <FavoriteButton key={id + ":" + favorite} movieId={id} initial={favorite} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} />
           <Link href={user ? "#my-rating" : ratingSignInPath} className="solid-button">{own ? "내 평점 수정하기" : user ? "내 평점 남기기" : "로그인하고 평가하기"}</Link>
-        </div> : null}
+          </> : null}
+          <NaverMovieSearchButton title={movie.title} year={movie.year}/>
+        </div>
         {!dataError ? <MovieRecordControls key={`${id}:${record.watched}:${record.watchedOn}:${record.hidden}`} movieId={id} initialWatched={record.watched} initialWatchedOn={record.watchedOn} initialHidden={record.hidden} signedIn={Boolean(user)} signInPath={signInPath(moviePath)} /> : null}
         {!dataError ? <p className={styles.actionHelp}>내 취향에서 보고 싶은 영화와 본 영화를 따로 관리할 수 있습니다. 저장하거나 높게 평가한 영화의 장르는 개인 추천에 반영됩니다.</p> : null}
         {movie.source === "demo" ? <p className="detail-source">시연용 영화 정보입니다. 외부 평점·관람등급은 임의로 채우지 않았습니다.</p> : <p className="detail-source">영화 정보와 외부 평점: TMDB. TMDB API를 사용하지만 TMDB의 보증·인증을 받은 서비스는 아닙니다.</p>}

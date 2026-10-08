@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
+import { MovieDetailPoster } from "@/components/movie-detail-poster";
+import { NaverMovieSearchButton } from "@/components/naver-movie-search-button";
 import { FavoriteButton, ReviewForm } from "@/components/movie-actions";
 import { MovieRecordControls } from "@/components/movie-record-controls";
 import { ReviewBody } from "@/components/review-body";
@@ -9,7 +12,7 @@ import { DeleteOwnReviewButton } from "@/components/delete-own-review-button";
 import { ReportReviewButton } from "@/components/report-review-button";
 import { getCurrentUser, signInPath } from "@/app/auth-user";
 import { isFavorite, movieIdentity, movieReviews, reviewStats, userReview, type Review } from "@/lib/data";
-import { getBoxOffice, getKobisMovieDetail } from "@/lib/providers";
+import { getBoxOffice, getBoxOfficeMoviePoster, getKobisMovieDetail } from "@/lib/providers";
 import styles from "./box-movie-detail.module.css";
 
 export const dynamic="force-dynamic";
@@ -18,6 +21,10 @@ function displayDate(value:string){
   if(/^\d{8}$/.test(value))return `${value.slice(0,4)}.${value.slice(4,6)}.${value.slice(6,8)}`;
   if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value.replaceAll("-",".");
   return value||"정보 없음";
+}
+
+async function BoxOfficePoster({title,poster}:{title:string;poster:Promise<string|null>}){
+  return <MovieDetailPoster src={await poster} title={title} showSource/>;
 }
 
 export default async function BoxOfficeMoviePage({params,searchParams}:{
@@ -66,6 +73,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
       dataError=true;
     }
   }
+  const poster=movie?getBoxOfficeMoviePoster(movie,linkedTmdbId??undefined):Promise.resolve(null);
   const stats=entry?<section className="box-movie-stats" aria-label="선택한 날짜의 박스오피스 기록">
     <div><span>집계 날짜</span><strong>{displayDate(entry.date)}</strong></div>
     <div><span>순위</span><strong>{entry.rank}위</strong></div>
@@ -76,18 +84,29 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
   return <main className="site-shell"><SiteHeader active="box-office"/><div className="content-wrap inner-content">
     <Link href={backHref} className="back-link"><ArrowLeft size={16}/> {requestedDate?`${displayDate(requestedDate)} 박스오피스로`:`박스오피스로`}</Link>
     {!movie?<><div className="box-movie-heading"><p className="section-kicker">KOBIS MOVIE · {movieCode}</p><h1>{entry?.title??"영화 정보"}</h1></div>{stats}<div className="empty-panel" role="status"><h2>상세 정보를 표시할 수 없습니다</h2><p>{detail.error??"영화 상세 정보가 제공되지 않습니다."}</p>{entry?<p>위 순위와 관객수는 선택한 날짜의 KOBIS 공식 집계입니다.</p>:null}<Link className="outline-button" href={backHref}>박스오피스로 돌아가기</Link></div></>:<>
-      <div className="box-movie-heading">
-        <p className="section-kicker">KOBIS MOVIE · {movie.movieCode}</p>
-        <h1>{movie.title}</h1>
-        {movie.englishTitle?<p className="original-title">{movie.englishTitle}</p>:null}
-        <div className="detail-tags">
-          {movie.productionYear?<span>{movie.productionYear}년 제작</span>:null}
-          {movie.nations.length?<span>{movie.nations.join(" · ")}</span>:null}
-          {movie.type?<span>{movie.type}</span>:null}
-          {movie.audienceRating?<span>{movie.audienceRating}</span>:null}
+      <div className={styles.hero}>
+        <div className={styles.posterColumn}>
+          <Suspense fallback={<MovieDetailPoster src={null} title={movie.title} pending/>}>
+            <BoxOfficePoster title={movie.title} poster={poster}/>
+          </Suspense>
+        </div>
+        <div className={styles.heroCopy}>
+          <div className="box-movie-heading">
+            <p className="section-kicker">KOBIS MOVIE · {movie.movieCode}</p>
+            <h1>{movie.title}</h1>
+            {movie.englishTitle?<p className="original-title">{movie.englishTitle}</p>:null}
+            <div className="detail-tags">
+              {movie.productionYear?<span>{movie.productionYear}년 제작</span>:null}
+              {movie.nations.length?<span>{movie.nations.join(" · ")}</span>:null}
+              {movie.type?<span>{movie.type}</span>:null}
+              {movie.audienceRating?<span>{movie.audienceRating}</span>:null}
+            </div>
+            {movie.genres.length?<p className="detail-genres">{movie.genres.join(" · ")}</p>:null}
+            {movie.directors.length||movie.runtimeMinutes?<p className={styles.summary}>{[movie.directors.length?`감독 ${movie.directors.join(" · ")}`:"",movie.runtimeMinutes?`${movie.runtimeMinutes}분`:""].filter(Boolean).join(" · ")}</p>:null}
+          </div>
+          {stats??(requestedDate?<p className="inline-alert">선택한 날짜의 순위 기록은 현재 확인할 수 없습니다. 아래 영화 정보는 KOBIS 영화 코드를 기준으로 조회했습니다.</p>:null)}
         </div>
       </div>
-      {stats??(requestedDate?<p className="inline-alert">선택한 날짜의 순위 기록은 현재 확인할 수 없습니다. 아래 영화 정보는 KOBIS 영화 코드를 기준으로 조회했습니다.</p>:null)}
       <section className="box-movie-facts" aria-labelledby="box-movie-facts-title">
         <div className="section-head"><div><p className="section-kicker">MOVIE INFORMATION</p><h2 id="box-movie-facts-title">영화 소개</h2></div></div>
         <dl>
@@ -101,7 +120,7 @@ export default async function BoxOfficeMoviePage({params,searchParams}:{
           {movie.distributors.length?<div><dt>배급</dt><dd>{movie.distributors.join(" · ")}</dd></div>:null}
         </dl>
       </section>
-      <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. KOBIS 상세정보 API는 줄거리와 포스터를 제공하지 않아 임의로 표시하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a>{linkedTmdbId?<Link className="outline-button" href={`/movie/${linkedTmdbId}`}>검증된 TMDB 영화 정보 보기</Link>:<Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link>}</div></div>
+      <div className="method-panel"><h2>정보 출처</h2><p>영화명과 출연진 등은 KOBIS 영화 상세정보 API에서, 순위와 관객수는 선택한 날짜의 KOBIS 일별 박스오피스 API에서 가져왔습니다. 포스터는 같은 작품임을 확인할 수 있는 경우 TMDB에서 보완하며, 줄거리는 KOBIS에서 제공하지 않습니다.</p><p>KOBIS 원본에서 확인할 때는 영화 코드 {movie.movieCode}로 검색해 주세요.</p><div className="box-movie-links"><a className="outline-button" href={officialHref} target="_blank" rel="noopener noreferrer">KOBIS 영화 검색 <ArrowUpRight size={16}/></a><Link className="outline-button" href={`/search?q=${encodeURIComponent(movie.title)}`}>같은 제목으로 영화 검색</Link><NaverMovieSearchButton title={movie.title} year={movie.productionYear}/>{linkedTmdbId?<Link className="outline-button" href={`/movie/${linkedTmdbId}`}>검증된 TMDB 영화 정보 보기</Link>:null}</div></div>
       <section className={styles.ratingOverview} aria-labelledby="box-movie-rating-title">
         <div className={styles.ratingCopy}>
           <p className="section-kicker">CINEINDEX 이용자 평가</p>

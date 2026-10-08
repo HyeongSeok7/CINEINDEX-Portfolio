@@ -1,3 +1,8 @@
+.posterColumn {
+  align-self: start;
+  width: 100%;
+}
+
 .ratingHelp {
   color: #aeb1b8;
   font-size: 12px;
@@ -129,6 +134,10 @@
 }
 
 @media (max-width: 650px) {
+  .posterColumn {
+    max-width: 230px;
+  }
+
   .actions > * {
     width: 100%;
   }
