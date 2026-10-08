@@ -30,6 +30,13 @@ export async function listVerifiedMovieLinks(): Promise<VerifiedMovieLink[]> {
     `SELECT ${movieLinkColumns} FROM movie_identity_links ORDER BY verified_at DESC LIMIT 100`)).rows;
 }
 
+export async function verifiedMovieLinksForKobis(movieCodes: readonly string[]): Promise<VerifiedMovieLink[]> {
+  const ids = [...new Set(movieCodes)].filter(code => /^\d{8}$/.test(code)).slice(0, 10).map(code => "kobis-" + code);
+  if (!ids.length || !databaseReady()) return [];
+  return (await getPool().query<VerifiedMovieLink>(
+    `SELECT ${movieLinkColumns} FROM movie_identity_links WHERE kobis_id=ANY($1::text[])`, [ids])).rows;
+}
+
 export type MovieLinkAudit = {
   id: string; kobisId: string; tmdbId: string; action: "link" | "unlink";
   reason: string; createdAt: number;

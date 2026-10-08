@@ -1,5 +1,5 @@
 import { demoMovie, demoMovies, filterMovies, type Movie } from "./catalog";
-import { cachedMovie, cachedMovies, withinWriteLimit } from "./data";
+import { cachedMovie, cachedMovies, verifiedMovieLinksForKobis, withinWriteLimit } from "./data";
 import { withinPublicLimit } from "./public-limit";
 import { kobisCodeFromId } from "./movie-links";
 import { rankExternalMovies } from "./ranking";
@@ -8,6 +8,7 @@ import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, ma
 import { unstable_cache } from "next/cache";
 import { koreanMovieAge, type MovieReleaseDates } from "./movie-certification";
 import { loadVisibleMovieAges } from "./ranking-presentation";
+import { loadVisibleBoxOfficeMetadata, plausiblePosterCandidate, selectBoxOfficePoster, type BoxOfficeMetadata, type PosterCandidate, type PosterReference } from "./box-office-presentation";
 
 export { getRankingGenre, rankingGenres } from "./ranking-genres";
 
@@ -18,7 +19,7 @@ const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(gen
 const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
 const certificationByAge:Record<string,string>={"전체 관람가":"ALL","12세 이상":"12","15세 이상":"15","19세 이상":"19"};
 type TmdbSummary={id:number;title:string;original_title:string;release_date?:string;overview?:string;poster_path?:string|null;genre_ids?:number[];origin_country?:string[];original_language?:string;vote_average?:number;vote_count?:number;adult?:boolean};
-type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:MovieReleaseDates};
+type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:MovieReleaseDates;runtime?:number;credits?:{crew?:{job?:string;name?:string;original_name?:string}[]}};
 
 export function tmdbReady(){return Boolean(process.env.TMDB_ACCESS_TOKEN);}
 export function kobisReady(){return Boolean(process.env.KOBIS_API_KEY);}
@@ -285,7 +286,7 @@ export type BoxOfficeEntry={movieCode:string;rank:number;title:string;date:strin
 export type KobisMovieDetail={
   movieCode:string;title:string;englishTitle:string;productionYear:string;releaseDate:string;
   runtimeMinutes:number|null;type:string;status:string;nations:string[];genres:string[];
-  directors:string[];actors:string[];audienceRating:string|null;distributors:string[];
+  directors:string[];directorEnglishNames?:string[];actors:string[];audienceRating:string|null;distributors:string[];
 };
 
 /** KOBIS daily box office is finalized for past calendar days in Korea. */
@@ -326,7 +327,7 @@ export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOf
   }catch{return {entries:[],date,latestDate,error:"공식 박스오피스를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
 }
 
-export async function getKobisMovieDetail(movieCode:string):Promise<{movie:KobisMovieDetail|null;error?:string;notFound?:boolean}>{
+export async function getKobisMovieDetail(movieCode:string,options:{timeoutMs?:number}={}):Promise<{movie:KobisMovieDetail|null;error?:string;notFound?:boolean}>{
   if(!/^\d{8}$/.test(movieCode))return {movie:null,error:"올바르지 않은 영화 코드입니다."};
   if(!kobisReady())return {movie:null,error:"KOBIS API 키가 연결되지 않았습니다."};
   try{
@@ -334,9 +335,9 @@ export async function getKobisMovieDetail(movieCode:string):Promise<{movie:Kobis
     if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {movie:null,error:"영화 정보 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
     const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json");
     url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("movieCd",movieCode);
-    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
+    const response=await fetch(url,{signal:AbortSignal.timeout(options.timeoutMs??8000),cache:"no-store"});
     if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
-    type Person={peopleNm?:string};
+    type Person={peopleNm?:string;peopleNmEn?:string};
     type MovieInfo={movieCd?:string;movieNm?:string;movieNmEn?:string;prdtYear?:string;openDt?:string;showTm?:string;typeNm?:string;prdtStatNm?:string;nations?:{nationNm?:string}[];genres?:{genreNm?:string}[];directors?:Person[];actors?:Person[];audits?:{watchGradeNm?:string}[];companys?:{companyNm?:string;companyPartNm?:string}[]};
     const data=await response.json() as {movieInfoResult?:{movieInfo?:MovieInfo};faultInfo?:{errorCode:string;message:string}};
     const info=data.movieInfoResult?.movieInfo;
@@ -349,10 +350,54 @@ export async function getKobisMovieDetail(movieCode:string):Promise<{movie:Kobis
       runtimeMinutes:Number.isInteger(runtime)&&runtime>0?runtime:null,type:info.typeNm??"",status:info.prdtStatNm??"",
       nations:names(info.nations?.map(item=>item.nationNm)),genres:names(info.genres?.map(item=>item.genreNm)),
       directors:names(info.directors?.map(item=>item.peopleNm)),actors:names(info.actors?.slice(0,12).map(item=>item.peopleNm)),
+      directorEnglishNames:names(info.directors?.map(item=>item.peopleNmEn)),
       audienceRating:names(info.audits?.map(item=>item.watchGradeNm)).join(" · ")||null,
       distributors:names(info.companys?.filter(item=>item.companyPartNm==="배급사").map(item=>item.companyNm))
     }};
   }catch{return {movie:null,error:"공식 영화 정보를 지금 불러올 수 없습니다. 잠시 후 다시 확인해 주세요."};}
+}
+
+function tmdbPosterCandidate(movie:TmdbDetail):PosterCandidate{
+  const poster=movie.poster_path&&/^\/[a-zA-Z0-9._-]+\.(jpg|png|webp)$/i.test(movie.poster_path)?"https://image.tmdb.org/t/p/w500"+movie.poster_path:null;
+  return {id:movie.id,title:movie.title??"",originalTitle:movie.original_title??"",year:Number(movie.release_date?.slice(0,4))||0,
+    runtimeMinutes:typeof movie.runtime==="number"&&movie.runtime>0?movie.runtime:null,
+    nations:(movie.production_countries??[]).map(country=>countryNames[country.iso_3166_1]??country.iso_3166_1),
+    directors:(movie.credits?.crew??[]).filter(person=>person.job==="Director").flatMap(person=>[person.name,person.original_name].filter((name):name is string=>Boolean(name))),image:poster};
+}
+
+async function boxOfficePoster(movie:KobisMovieDetail|null,verifiedTmdbId?:string):Promise<string|null>{
+  if(!tmdbReady())return null;
+  try{
+    if(verifiedTmdbId&&/^tmdb-[1-9]\d*$/.test(verifiedTmdbId)){
+      const detail=await tmdb<TmdbDetail>("/movie/"+verifiedTmdbId.slice(5),{},{timeoutMs:2500});
+      return "tmdb-"+detail.id===verifiedTmdbId?tmdbPosterCandidate(detail).image:null;
+    }
+    if(!movie)return null;
+    const reference:PosterReference={...movie,directors:[...movie.directors,...(movie.directorEnglishNames??[])]};
+    const candidates=(search:TmdbSearchPage)=>[...new Map((search.results??[]).map(candidate=>[candidate.id,candidate])).values()]
+      .filter(candidate=>Number.isInteger(candidate.id)&&candidate.id>0&&plausiblePosterCandidate(reference,{title:candidate.title??"",originalTitle:candidate.original_title??"",year:Number(candidate.release_date?.slice(0,4))||0}));
+    const search=(query:string)=>tmdb<TmdbSearchPage>("/search/movie",{query,include_adult:"false",region:"KR",page:"1"},{timeoutMs:2500});
+    let summaries=candidates(await search(movie.title));
+    if(!summaries.length&&movie.englishTitle.trim())summaries=candidates(await search(movie.englishTitle));
+    // Never choose the first search result. Bound the detail fan-out and leave
+    // an ambiguous result unillustrated instead of guessing at its identity.
+    if(!summaries.length||summaries.length>3)return null;
+    const details=await Promise.all(summaries.map(candidate=>tmdb<TmdbDetail>("/movie/"+candidate.id,{append_to_response:"credits"},{timeoutMs:2500})));
+    if(details.some((detail,index)=>detail.id!==summaries[index].id))return null;
+    return selectBoxOfficePoster(reference,details.map(tmdbPosterCandidate));
+  }catch{return null;}
+}
+
+// KOBIS data is request-only. Poster candidates are display supplements; only
+// an administrator-verified link can merge ratings, reviews or saved records.
+export async function getBoxOfficeMetadata(entries:readonly BoxOfficeEntry[]):Promise<Map<string,BoxOfficeMetadata>>{
+  const links=await verifiedMovieLinksForKobis(entries.map(entry=>entry.movieCode)).catch(()=>[]);
+  const verified=new Map(links.map(link=>[link.kobisId,link.tmdbId]));
+  return loadVisibleBoxOfficeMetadata(entries,async code=>{
+    const {movie}=await getKobisMovieDetail(code,{timeoutMs:3500});
+    const image=await boxOfficePoster(movie,verified.get("kobis-"+code));
+    return {image,age:movie?.audienceRating??null,genres:movie?.genres??[],nations:movie?.nations??[]};
+  });
 }
 
 // Used only for a member's title search; do not persist KOBIS response payloads.

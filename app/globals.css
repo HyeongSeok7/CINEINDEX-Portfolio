@@ -109,9 +109,9 @@ button,input {
   color:#f3f1eb
 }
 .main-nav {
-  color:#a9aab1;
-  font-weight:600;
-  font-size:14px;
+  color:#c4cbd8;
+  font-weight:700;
+  font-size:15px;
   height:100%
 }
 .main-nav ul {
@@ -599,7 +599,7 @@ button,input {
     width:100%
   }
   .main-nav a {
-    font-size:12px;
+    font-size:13px;
     padding:0 3px;
     text-align:center
   }
