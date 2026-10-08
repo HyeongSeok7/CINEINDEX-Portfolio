@@ -34,8 +34,9 @@ export function normalizeWatchAvailability(payload: unknown, movieId: string): W
   if (typeof region.link === "string") {
     try {
       const url = new URL(region.link);
+      const match = url.pathname.match(/^\/movie\/([1-9]\d*)(?:-[^/]+)?\/watch\/?$/);
       if (url.protocol === "https:" && url.hostname === "www.themoviedb.org" && !url.username && !url.password
-        && !url.port && url.pathname === `/movie/${movieId}/watch`) href = url.href;
+        && !url.port && match?.[1] === movieId) href = url.href;
     } catch { /* Invalid provider links are never exposed. */ }
   }
   return { groups, href };

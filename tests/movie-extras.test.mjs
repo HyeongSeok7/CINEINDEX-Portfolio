@@ -17,10 +17,12 @@ test("watch providers use only Korea and keep subscription, free, rental and pur
   assert.equal(result.groups[0].providers[0].logo, "https://image.tmdb.org/t/p/w92/valid.jpg");
   assert.deepEqual(payload, original);
   assert.deepEqual(normalizeWatchAvailability({ results: { US: payload.results.US } }, "278"), { groups: [], href: null });
+  const sluggedLink = "https://www.themoviedb.org/movie/278-the-shawshank-redemption/watch?locale=KR";
+  assert.equal(normalizeWatchAvailability({ results: { KR: { link: sluggedLink } } }, "278").href, sluggedLink);
 });
 
 test("provider URLs cannot send users to a different host or movie, and bad logos retain the provider name", () => {
-  for (const link of ["javascript:alert(1)", "https://www.themoviedb.org.evil.test/movie/278/watch", "https://www.themoviedb.org/movie/279/watch", "http://www.themoviedb.org/movie/278/watch", "https://name:password@www.themoviedb.org/movie/278/watch"]) {
+  for (const link of ["javascript:alert(1)", "https://www.themoviedb.org.evil.test/movie/278/watch", "https://www.themoviedb.org/movie/279/watch", "https://www.themoviedb.org/movie/2789-other-movie/watch", "http://www.themoviedb.org/movie/278/watch", "https://name:password@www.themoviedb.org/movie/278/watch"]) {
     const result = normalizeWatchAvailability({ results: { KR: { link, flatrate: [provider(8, " Netflix ", "//evil.test/p.jpg")] } } }, "278");
     assert.equal(result.href, null);
     assert.deepEqual(result.groups[0].providers[0], { id: 8, name: "Netflix", logo: null });

@@ -45,7 +45,7 @@ function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
 const cachedWatchAvailability = unstable_cache(async (movieId: string) => {
   const payload = await tmdb<unknown>(`/movie/${movieId}/watch/providers`, {}, { timeoutMs: 3000, revalidate: 21600 });
   return normalizeWatchAvailability(payload, movieId);
-}, ["movie-watch-availability-kr-v1"], { revalidate: 21600 });
+}, ["movie-watch-availability-kr-v2"], { revalidate: 21600 });
 
 const cachedOfficialTrailer = unstable_cache(async (movieId: string) => {
   const korean = selectOfficialTrailer(await tmdb<unknown>(`/movie/${movieId}/videos`, { language: "ko-KR" }, { timeoutMs: 3000, revalidate: 86400 }));
