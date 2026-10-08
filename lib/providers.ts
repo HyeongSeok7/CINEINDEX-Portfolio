@@ -14,7 +14,7 @@ export { getRankingGenre, rankingGenres } from "./ranking-genres";
 
 const API = "https://api.themoviedb.org/3";
 const genreNames:Record<number,string>=Object.fromEntries(rankingGenres.map(genre=>[genre.id,genre.name]));
-const countryNames:Record<string,string>={KR:"한국",US:"미국",JP:"일본",FR:"프랑스",GB:"영국",CA:"캐나다",DE:"독일",CN:"중국",IN:"인도"};
+const countryNames:Record<string,string>={KR:"한국",US:"미국",JP:"일본",FR:"프랑스",GB:"영국",CA:"캐나다",DE:"독일",CN:"중국",HK:"홍콩",IN:"인도"};
 const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(genreNames).map(([id,name])=>[name,Number(id)]));
 const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
 const certificationByAge:Record<string,string>={"전체 관람가":"ALL","12세 이상":"12","15세 이상":"15","19세 이상":"19"};
