@@ -88,7 +88,7 @@ export default async function MoviePage({ params, searchParams }: {
         <p className="section-kicker">{movie.source === "demo" ? "시연용 영화 정보" : "TMDB 영화 정보"}</p>
         <h1>{movie.title}</h1>
         {movie.originalTitle !== movie.title ? <p className="original-title">{movie.originalTitle}</p> : null}
-        <div className="detail-tags"><span>{movie.year || "연도 미상"}</span><span>{movie.country}</span>{movie.kind === "애니메이션" ? <span>애니메이션</span> : null}<span>{movie.age || "관람등급 미확인"}</span></div>
+        <div className="detail-tags"><span>{movie.year || "연도 미상"}</span><span>{movie.country}</span>{movie.kind === "애니메이션" ? <span>애니메이션</span> : null}<span>{movie.age || "관람등급 미확인"}</span>{movie.runtimeMinutes ? <span>{movie.runtimeMinutes}분</span> : null}</div>
         <p className="detail-genres">{movie.genres.join(" · ") || "장르 정보 없음"}</p>
         <p className="detail-overview">{movie.overview}</p>
         <div className={"rating-cards " + styles.ratingCards} aria-label="영화 평점">

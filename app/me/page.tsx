@@ -35,6 +35,8 @@ import {
 import { rankingGenreNames, rankingGenres } from "@/lib/ranking-genres";
 import type { Movie } from "@/lib/catalog";
 import { kobisCodeFromId, movieHref } from "@/lib/movie-links";
+import { userTaste } from "@/lib/taste-data";
+import { preferredGenres, type TastePreferences } from "@/lib/taste";
 
 export const dynamic = "force-dynamic";
 const labels: Record<LibraryView, string> = {
@@ -45,12 +47,13 @@ const labels: Record<LibraryView, string> = {
   hidden: "관심 없음",
 };
 
-async function loadPersonalRecommendations(userId: string) {
+async function loadPersonalRecommendations(userId: string, taste: TastePreferences | null) {
   const signals = await recommendationSignals(userId);
   const ignored = new Set(signals.hiddenIds);
   const seedIds = [
     ...new Set([
       ...signals.favoriteIds,
+      ...(taste?.seedMovieIds ?? []),
       ...signals.reviews
         .filter((review) => review.rating >= 7)
         .map((review) => review.movieId),
@@ -74,10 +77,7 @@ async function loadPersonalRecommendations(userId: string) {
   for (const movie of byId.values())
     for (const genre of movie.genres)
       counts.set(genre, (counts.get(genre) ?? 0) + 1);
-  const preferred = [...counts]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"))
-    .slice(0, 3)
-    .map(([genre]) => genre);
+  const preferred = preferredGenres(counts, taste?.genres);
   if (!preferred.length) return { movies: [], genres: preferred };
   const canonicalGenre = (name: string) =>
     rankingGenres.find((genre) => rankingGenreNames(genre.name).includes(name))
@@ -111,10 +111,11 @@ async function loadPersonalRecommendations(userId: string) {
     movies: selectPersonalRecommendations(
       pool.filter((movie) => movie.genres.some((genre) => genreSet.has(genre))),
       stats,
-      signals.favoriteIds.filter((id) => !ignored.has(id)),
+      [...new Set([...signals.favoriteIds, ...(taste?.seedMovieIds ?? [])])].filter((id) => !ignored.has(id)),
       signals.reviews.filter((review) => !ignored.has(review.movieId)),
       6,
       signals.excludedIds,
+      taste?.genres,
     ),
     genres: preferred,
   };
@@ -173,15 +174,17 @@ export default async function MyPage({
       searchError =
         "일부 영화 제목 검색을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     }
-  const [libraryResult, adminResult] = await Promise.allSettled([
+  const [libraryResult, adminResult, tasteResult] = await Promise.allSettled([
     userLibrary(user.userId, filters, providerIds),
     isAdmin(user.userId),
+    userTaste(user.userId),
   ]);
   const library =
     libraryResult.status === "fulfilled" ? libraryResult.value : null;
   if (libraryResult.status === "rejected")
     console.error("my-library", libraryResult.reason);
   const admin = adminResult.status === "fulfilled" && adminResult.value;
+  const taste = tasteResult.status === "fulfilled" ? tasteResult.value : null;
   const showRecommendations =
     filters.view === "saved" && !filters.q && (library?.page ?? 1) === 1;
   let personal: Awaited<ReturnType<typeof loadPersonalRecommendations>> | null =
@@ -189,7 +192,7 @@ export default async function MyPage({
   let personalError = false;
   if (showRecommendations)
     try {
-      personal = await loadPersonalRecommendations(user.userId);
+      personal = await loadPersonalRecommendations(user.userId, taste);
     } catch (error) {
       console.error("my-recommendations", error);
       personalError = true;
@@ -234,6 +237,8 @@ export default async function MyPage({
             </p>
           </div>
           <div className="flex-wrap">
+            <Link href="/me/taste" className="outline-button">취향 설정</Link>
+            <Link href="/tonight" className="outline-button">오늘 볼 영화</Link>
             <Link href="/settings" className="outline-button">
               계정 관리
             </Link>
@@ -245,6 +250,7 @@ export default async function MyPage({
             ) : null}
           </div>
         </div>
+        {tasteResult.status === "fulfilled" && !taste ? <div className="method-panel sync-panel"><div><h2>첫 추천을 위한 취향을 알려 주세요</h2><p>좋아하는 장르나 영화 몇 편을 고르면 기존 기록이 없어도 추천을 시작할 수 있습니다.</p></div><Link href="/me/taste" className="solid-button">취향 고르기</Link></div> : null}
         <Suspense fallback={<LibraryStatisticsLoading />}>
           <LibraryStatistics userId={user.userId} />
         </Suspense>
@@ -298,7 +304,7 @@ export default async function MyPage({
                     ? "개인 추천을 잠시 불러올 수 없습니다. 아래 내 기록은 계속 이용할 수 있습니다."
                     : personal?.genres.length
                       ? "현재 후보에서 추천할 다른 영화를 찾지 못했습니다."
-                      : "보고 싶은 영화를 저장하거나 3.5점 이상으로 평가하면 추천을 받을 수 있습니다."}
+                      : "취향을 설정하거나, 보고 싶은 영화를 저장하고 3.5점 이상으로 평가하면 추천을 받을 수 있습니다."}
                 </p>
                 <Link href="/search" className="outline-button">
                   영화 찾아보기

@@ -46,6 +46,8 @@ if (!process.env.TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   const data = await import("../lib/data.ts");
   const library = await import("../lib/library-data.ts");
+  const taste = await import("../lib/taste-data.ts");
+  const operations = await import("../lib/operations-data.ts");
   const filters = (view = "saved", q = "", sort = "recent", page = 1) => ({
     view,
     q,
@@ -317,6 +319,57 @@ if (!process.env.TEST_DATABASE_URL) {
     assert.equal(afterDeletion.totalPages, 20);
     assert.equal(afterDeletion.items.length, 5);
     assert.deepEqual(await data.movieReviewPage("tmdb-982", 999), { total: 0, page: 1, totalPages: 1, items: [] });
+  });
+  test("taste preferences are private, reset independently, survive skipping and cascade on account deletion", async () => {
+    const savedBefore = (await data.userFavorites("member-a")).length;
+    const ratedBefore = (await data.userReviews("member-a")).length;
+    const watchedBefore = (await library.userLibraryStatistics("member-a")).watchedCount;
+    const input = { action: "save", genres: ["SF", "드라마"], seedMovieIds: ["tmdb-9900"] };
+    await pool.query("INSERT INTO movie_cache VALUES ('tmdb-9900',$1::jsonb,1,1)", [JSON.stringify({ id: "tmdb-9900", title: "취향에만 선택한 영화", source: "tmdb", genres: ["SF"] })]);
+    await taste.saveUserTaste("member-a", input);
+    assert.deepEqual((await taste.userTaste("member-a")).genres, ["SF", "드라마"]);
+    assert.equal(await taste.userTaste("unknown-member"), null);
+    await taste.saveUserTaste("member-a", { action: "skip" });
+    assert.equal((await taste.userTaste("member-a")).status, "configured");
+    await data.cacheMovies([]);
+    assert.equal((await data.cachedMoviesByIds(["tmdb-9900"], true)).length, 1, "seed-only metadata is retained while selected");
+    await taste.saveUserTaste("member-a", { action: "reset" });
+    await data.cacheMovies([]);
+    assert.equal((await pool.query("SELECT 1 FROM movie_cache WHERE id='tmdb-9900'")).rowCount, 0);
+    assert.deepEqual((await taste.userTaste("member-a")).seedMovieIds, []);
+    assert.equal((await taste.userTaste("member-a")).status, "skipped");
+    assert.equal((await data.userFavorites("member-a")).length, savedBefore);
+    assert.equal((await data.userReviews("member-a")).length, ratedBefore);
+    assert.equal((await library.userLibraryStatistics("member-a")).watchedCount, watchedBefore);
+    await assert.rejects(taste.saveUserTaste("member-a", { action: "save", genres: ["fake"], seedMovieIds: [] }));
+    await pool.query(`INSERT INTO "user" VALUES ('taste-delete','user','taste-delete@example.invalid')`);
+    await taste.saveUserTaste("taste-delete", input);
+    await pool.query(`DELETE FROM "user" WHERE id='taste-delete'`);
+    assert.equal(await taste.userTaste("taste-delete"), null);
+  });
+  test("operational metrics aggregate concurrent writes, retain bounded history and do not alter provider quotas or sync leases", async () => {
+    const bucket = Math.floor(Date.now() / 900000) * 900;
+    const metric = { provider: "tmdb", endpoint: "discover", bucketStart: bucket, outcome: "success", requestCount: 1, totalMs: 100, maxMs: 100 };
+    await Promise.all([operations.persistUpstreamMetrics([metric]), operations.persistUpstreamMetrics([metric])]);
+    await operations.persistUpstreamMetrics([{ ...metric, outcome: "timeout", totalMs: 6000, maxMs: 6000 }]);
+    const row = (await operations.operationsMetrics()).find(item => item.provider === "tmdb" && item.endpoint === "discover");
+    assert.equal(row.count, 3);
+    assert.equal(row.failures, 1);
+    assert.equal(row.timeouts, 1);
+    assert.equal(row.maxMs, 6000);
+    assert.equal(row.averageMs, 2067);
+    await pool.query(`INSERT INTO upstream_metric_buckets VALUES ('tmdb','other',$1,'success',1,10,10)`, [bucket - 8 * 86400]);
+    await operations.persistUpstreamMetrics([metric]);
+    assert.equal((await pool.query("SELECT 1 FROM upstream_metric_buckets WHERE bucket_start < $1", [bucket - 7 * 86400])).rowCount, 0);
+    const quota = await operations.operationsQuota();
+    assert.equal(quota.find(item => item.provider === "tmdb").limit, 600);
+    const lease = await data.startSync("operations-test");
+    assert.ok(lease);
+    assert.equal(await data.startSync("operations-test"), null);
+    await data.finishSync(lease, 4);
+    const history = await operations.operationsSyncHistory();
+    assert.equal(history.find(item => item.id === lease.id).itemCount, 4);
+    assert.equal(history.find(item => item.id === lease.id).status, "success");
   });
   test("sync retains old TMDB metadata referenced through a verified KOBIS watch record", async () => {
     await pool.query(

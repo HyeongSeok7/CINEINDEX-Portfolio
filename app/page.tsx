@@ -27,7 +27,7 @@ export default async function Home() {
               <Input id="home-movie-search" name="q" placeholder="영화 제목을 검색해 보세요" />
               <button type="submit">검색</button>
             </form>
-            <div className="quick-tags"><span>바로 둘러보기</span><a href="/search?genre=드라마">드라마</a><a href="/search?genre=스릴러">스릴러</a><a href="/search?country=한국">한국 영화</a></div>
+            <div className="quick-tags"><span>바로 둘러보기</span><a href="/search?genre=드라마">드라마</a><a href="/search?genre=스릴러">스릴러</a><a href="/search?country=한국">한국 영화</a><Link href="/tonight">시청처·시간으로 고르기 ↗</Link></div>
             <p className="first-visit-note">검색과 순위는 로그인 없이 볼 수 있어요. 찜과 평점은 로그인 후 이용할 수 있습니다.</p>
           </div>
           <HomeHero movies={result.movies.filter((movie): movie is FeaturedMovie => Boolean(movie.image)).slice(0, 4)} label={result.source==="demo"?"시연 영화":result.error?"저장된 영화":"TMDB 인기 영화"} />

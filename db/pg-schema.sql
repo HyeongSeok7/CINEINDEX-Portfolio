@@ -108,3 +108,26 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
   count integer NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_api_rate_limits_start ON api_rate_limits(window_start);
+
+-- Explicit taste is independent of reviews, favorites and watched records.
+CREATE TABLE IF NOT EXISTS user_taste_preferences (
+  user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  genres text[] NOT NULL DEFAULT '{}',
+  seed_movie_ids text[] NOT NULL DEFAULT '{}',
+  status text NOT NULL CHECK (status IN ('configured','skipped')),
+  updated_at bigint NOT NULL,
+  CHECK (cardinality(genres) <= 5 AND cardinality(seed_movie_ids) <= 5)
+);
+
+-- Aggregated operational metadata only: no URLs, query strings, tokens or KOBIS payloads.
+CREATE TABLE IF NOT EXISTS upstream_metric_buckets (
+  provider text NOT NULL CHECK (provider IN ('tmdb','kobis')),
+  endpoint text NOT NULL,
+  bucket_start bigint NOT NULL,
+  outcome text NOT NULL CHECK (outcome IN ('success','http_error','timeout','network_error','invalid_response')),
+  request_count integer NOT NULL CHECK (request_count > 0),
+  total_ms bigint NOT NULL CHECK (total_ms >= 0),
+  max_ms integer NOT NULL CHECK (max_ms >= 0),
+  PRIMARY KEY (provider,endpoint,bucket_start,outcome)
+);
+CREATE INDEX IF NOT EXISTS idx_upstream_metrics_time ON upstream_metric_buckets(bucket_start DESC);

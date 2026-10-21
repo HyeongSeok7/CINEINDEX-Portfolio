@@ -70,6 +70,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <p>{quickStartHeading
             ? "선택한 조건의 영화를 아래에서 확인하세요. 세부 조건을 추가해 더 좁힐 수 있습니다."
             : "제목부터 검색해 보세요. 원하는 영화가 많다면 세부 조건으로 좁힐 수 있습니다."}</p>
+          <Link href="/tonight" className="outline-button">시청처·상영시간으로 오늘 볼 영화 고르기 →</Link>
         </div>
 
         <FilterForm values={values} demoMode={result.source === "demo"} />

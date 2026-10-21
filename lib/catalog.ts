@@ -14,6 +14,7 @@ export type Movie = {
   source: "demo" | "tmdb" | "kobis";
   externalRating?: number | null;
   externalVotes?: number | null;
+  runtimeMinutes?: number | null;
 };
 
 export const demoMovies: Movie[] = [

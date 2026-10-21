@@ -133,6 +133,7 @@ export async function cachedMovie(id: string, includeStale = false): Promise<Mov
 const retainedMovieReferenceSql = `SELECT 1 FROM (
   SELECT movie_id FROM reviews WHERE deleted_at IS NULL
   UNION ALL SELECT movie_id FROM favorites UNION ALL SELECT movie_id FROM movie_records
+  UNION ALL SELECT unnest(seed_movie_ids) FROM user_taste_preferences
 ) records LEFT JOIN movie_identity_links link ON link.kobis_id=records.movie_id
 WHERE COALESCE(link.tmdb_id,records.movie_id)=movie_cache.id`;
 export async function cachedMoviesByIds(ids: string[], includeStale = false): Promise<Movie[]> {

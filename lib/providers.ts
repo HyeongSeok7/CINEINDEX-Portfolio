@@ -10,6 +10,10 @@ import { koreanMovieAge, type MovieReleaseDates } from "./movie-certification";
 import { loadVisibleMovieAges } from "./ranking-presentation";
 import { loadVisibleBoxOfficeMetadata, plausiblePosterCandidate, selectBoxOfficePoster, type BoxOfficeMetadata, type PosterCandidate, type PosterReference } from "./box-office-presentation";
 import { normalizeWatchAvailability, selectOfficialTrailer, optionalMovieExtra } from "./movie-extras";
+import { normalizeWatchServices, tonightDiscoverParams, type TonightFilters, type WatchService } from "./tonight";
+import { koreaToday } from "./library-utils";
+import { observeUpstream, tmdbMetricEndpoint, UpstreamResponseError, type UpstreamProvider } from "./observability";
+import { queueUpstreamMetric } from "./provider-observability";
 
 export { getRankingGenre, rankingGenres } from "./ranking-genres";
 
@@ -24,22 +28,58 @@ type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_coun
 
 export function tmdbReady(){return Boolean(process.env.TMDB_ACCESS_TOKEN);}
 export function kobisReady(){return Boolean(process.env.KOBIS_API_KEY);}
+async function providerJson<T>(provider: UpstreamProvider, endpoint: string, url: URL, init: RequestInit & { next?: { revalidate: number } }): Promise<T> {
+  return observeUpstream(provider, endpoint, async () => {
+    const response = await fetch(url, init);
+    if (!response.ok) throw new UpstreamResponseError("http_error", response.status);
+    let payload: unknown;
+    try { payload = await response.json(); } catch { throw new UpstreamResponseError("invalid_response"); }
+    if (!payload || typeof payload !== "object" || ("faultInfo" in payload && payload.faultInfo) || ("success" in payload && payload.success === false)) throw new UpstreamResponseError("invalid_response");
+    return payload as T;
+  }, queueUpstreamMetric);
+}
 async function tmdb<T>(path:string,params:Record<string,string>={},options:{timeoutMs?:number;revalidate?:number}={}):Promise<T>{
   if(!process.env.TMDB_ACCESS_TOKEN) throw new Error("TMDB_NOT_CONFIGURED");
   // Count every attempted external call, including detail fan-out and cron sync.
   if(!await withinWriteLimit("upstream-global","tmdb-outbound",600))throw new Error("TMDB_UPSTREAM_LIMIT");
   const url=new URL(API+path);url.searchParams.set("language","ko-KR");
   for(const [key,value] of Object.entries(params)) if(value)url.searchParams.set(key,value);
-  const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.TMDB_ACCESS_TOKEN,Accept:"application/json"},signal:AbortSignal.timeout(options.timeoutMs??8000),next:{revalidate:options.revalidate??900}});
-  if(!response.ok)throw new Error("TMDB_HTTP_"+response.status);
-  return response.json() as Promise<T>;
+  return providerJson<T>("tmdb", tmdbMetricEndpoint(path), url, {headers:{Authorization:"Bearer "+process.env.TMDB_ACCESS_TOKEN,Accept:"application/json"},signal:AbortSignal.timeout(options.timeoutMs??8000),next:{revalidate:options.revalidate??900}});
 }
 function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const countryCode=detail?.production_countries?.[0]?.iso_3166_1??m.origin_country?.[0];
   const genreIds=m.genre_ids ?? detail?.genres?.map(g=>g.id) ?? [];
   const displayAge=koreanMovieAge(detail?.release_dates);
   // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
-  return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count};
+  return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count,runtimeMinutes:Number.isInteger(detail?.runtime)&&(detail?.runtime??0)>0?detail!.runtime:null};
+}
+
+const cachedWatchServices = unstable_cache(async () => normalizeWatchServices(
+  await tmdb<unknown>("/watch/providers/movie", { watch_region: "KR" }, { timeoutMs: 4000, revalidate: 86400 })
+), ["watch-services-kr-v1"], { revalidate: 86400 });
+
+export async function getKoreanWatchServices(): Promise<{ services: WatchService[]; unavailable: boolean }> {
+  try {
+    if (!tmdbReady()) throw new Error("TMDB_NOT_CONFIGURED");
+    return { services: await cachedWatchServices(), unavailable: false };
+  } catch { return { services: [], unavailable: true }; }
+}
+
+const cachedTonightMovies = unstable_cache(async (filters: TonightFilters, today: string) => {
+  const payload = await tmdb<TmdbSearchPage>("/discover/movie", tonightDiscoverParams(filters, today), { timeoutMs: 6000, revalidate: 600 });
+  if (!Array.isArray(payload.results) || !Number.isInteger(payload.total_pages) || payload.total_pages < 0) throw new Error("TMDB_INVALID_RESPONSE");
+  const movies = [...new Map(payload.results.filter(row => Number.isSafeInteger(row.id) && row.id > 0 && row.adult !== true && (row.title || row.original_title)).map(row => [row.id, fromTmdb(row)])).values()].slice(0, 20);
+  return { movies, totalPages: Math.min(50, Math.max(1, payload.total_pages)), page: filters.page };
+}, ["tonight-movies-kr-v1"], { revalidate: 600 });
+
+export async function findTonightMovies(filters: TonightFilters): Promise<{ movies: Movie[]; totalPages: number; page: number; error: string | null }> {
+  try {
+    if (!tmdbReady()) throw new Error("TMDB_NOT_CONFIGURED");
+    if (!await withinPublicLimit("tonight-search", 30, 400)) return { movies: [], page: filters.page, totalPages: 1, error: "검색 요청이 많습니다. 잠시 후 다시 시도해 주세요." };
+    let result = await cachedTonightMovies(filters, koreaToday());
+    if (filters.page > result.totalPages) result = await cachedTonightMovies({ ...filters, page: result.totalPages }, koreaToday());
+    return { ...result, error: null };
+  } catch { return { movies: [], page: filters.page, totalPages: 1, error: "조건에 맞는 영화를 잠시 불러올 수 없습니다. 시청처나 상영시간을 확인하지 못한 영화를 대신 표시하지 않습니다." }; }
 }
 
 const cachedWatchAvailability = unstable_cache(async (movieId: string) => {
@@ -343,9 +383,7 @@ export async function getBoxOffice(requestedDate?:string):Promise<{entries:BoxOf
     if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {entries:[],date,latestDate,error:"박스오피스 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
     const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json");
     url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("targetDt",date);
-    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
-    if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
-    const data=await response.json() as {boxOfficeResult?:{dailyBoxOfficeList?:{rank:string;movieCd:string;movieNm:string;audiCnt:string;audiAcc:string;openDt:string}[]};faultInfo?:{errorCode:string;message:string}};
+    const data=await providerJson<{boxOfficeResult?:{dailyBoxOfficeList?:{rank:string;movieCd:string;movieNm:string;audiCnt:string;audiAcc:string;openDt:string}[]};faultInfo?:{errorCode:string;message:string}}>("kobis","box-office",url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
     if(data.faultInfo||!Array.isArray(data.boxOfficeResult?.dailyBoxOfficeList))throw new Error("KOBIS_INVALID_RESPONSE");
     const entries=data.boxOfficeResult.dailyBoxOfficeList.map(row=>({movieCode:row.movieCd,rank:Number(row.rank),title:row.movieNm,date,audienceToday:Number(row.audiCnt),audienceTotal:Number(row.audiAcc),releaseDate:row.openDt}));
     if(entries.some(row=>!/^\d{8}$/.test(row.movieCode)||!Number.isInteger(row.rank)||!row.title||!Number.isFinite(row.audienceToday)||!Number.isFinite(row.audienceTotal)))throw new Error("KOBIS_INVALID_ROW");
@@ -361,11 +399,9 @@ export async function getKobisMovieDetail(movieCode:string,options:{timeoutMs?:n
     if(!await withinWriteLimit("upstream-global","kobis-outbound",180))return {movie:null,error:"영화 정보 제공처의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."};
     const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json");
     url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("movieCd",movieCode);
-    const response=await fetch(url,{signal:AbortSignal.timeout(options.timeoutMs??8000),cache:"no-store"});
-    if(!response.ok)throw new Error("KOBIS_HTTP_"+response.status);
     type Person={peopleNm?:string;peopleNmEn?:string};
     type MovieInfo={movieCd?:string;movieNm?:string;movieNmEn?:string;prdtYear?:string;openDt?:string;showTm?:string;typeNm?:string;prdtStatNm?:string;nations?:{nationNm?:string}[];genres?:{genreNm?:string}[];directors?:Person[];actors?:Person[];audits?:{watchGradeNm?:string}[];companys?:{companyNm?:string;companyPartNm?:string}[]};
-    const data=await response.json() as {movieInfoResult?:{movieInfo?:MovieInfo};faultInfo?:{errorCode:string;message:string}};
+    const data=await providerJson<{movieInfoResult?:{movieInfo?:MovieInfo};faultInfo?:{errorCode:string;message:string}}>("kobis","movie-detail",url,{signal:AbortSignal.timeout(options.timeoutMs??8000),cache:"no-store"});
     const info=data.movieInfoResult?.movieInfo;
     if(data.faultInfo)throw new Error("KOBIS_FAULT_"+data.faultInfo.errorCode);
     if(!info||info.movieCd!==movieCode||!info.movieNm)return {movie:null,error:"해당 영화의 공식 상세 정보를 찾을 수 없습니다.",notFound:true};
@@ -433,9 +469,7 @@ export async function findKobisMovieIds(title:string):Promise<{ids:string[];erro
     if(!await withinPublicLimit("library-kobis-search",30,600)||!await withinWriteLimit("upstream-global","kobis-outbound",180))throw new Error("KOBIS_SEARCH_LIMIT");
     const url=new URL("https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieList.json");
     url.searchParams.set("key",process.env.KOBIS_API_KEY!);url.searchParams.set("movieNm",title.slice(0,80));url.searchParams.set("itemPerPage","100");
-    const response=await fetch(url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
-    if(!response.ok)throw new Error("KOBIS_SEARCH_HTTP");
-    const data=await response.json() as {movieListResult?:{totCnt?:number;movieList?:{movieCd?:string}[]};faultInfo?:unknown};
+    const data=await providerJson<{movieListResult?:{totCnt?:number;movieList?:{movieCd?:string}[]};faultInfo?:unknown}>("kobis","movie-search",url,{signal:AbortSignal.timeout(8000),cache:"no-store"});
     if(data.faultInfo||!Array.isArray(data.movieListResult?.movieList))throw new Error("KOBIS_SEARCH_RESPONSE");
     const ids=data.movieListResult.movieList.filter(item=>/^\d{8}$/.test(item.movieCd??"")).map(item=>"kobis-"+item.movieCd);
     return {ids,error:Number(data.movieListResult.totCnt)>100?"박스오피스 제목 검색은 제공처 결과 100편까지 확인했습니다. 더 구체적인 제목을 입력해 주세요.":undefined};
