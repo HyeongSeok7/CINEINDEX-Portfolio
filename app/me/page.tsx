@@ -238,7 +238,7 @@ export default async function MyPage({
           </div>
           <div className="flex-wrap">
             <Link href="/me/taste" className="outline-button">취향 설정</Link>
-            <Link href="/tonight" className="outline-button">오늘 볼 영화</Link>
+            <Link href="/search?advanced=1" className="outline-button">조건으로 영화 찾기</Link>
             <Link href="/settings" className="outline-button">
               계정 관리
             </Link>

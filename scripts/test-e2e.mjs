@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Pool } from "pg";
@@ -8,6 +8,9 @@ import { getMigrations } from "better-auth/db/migration";
 
 const sourceUrl = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
 if (!sourceUrl) throw new Error("E2E requires TEST_DATABASE_URL; tests create a separate disposable schema.");
+// Each run owns its database AND generated caches. A previous fixture's
+// successful metadata must not leak into a later test run through Next's cache.
+execFileSync(process.execPath, [fileURLToPath(new URL("./clean-build.mjs", import.meta.url))], { stdio: "inherit", windowsHide: true });
 const schema = "cineindex_e2e_" + crypto.randomUUID().replaceAll("-", "");
 const target = new URL(sourceUrl);
 if (target.hostname.endsWith(".neon.tech")) target.hostname = target.hostname.replace("-pooler.", ".");

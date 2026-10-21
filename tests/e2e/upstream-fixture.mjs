@@ -6,6 +6,7 @@ const movies = [
   { id: 910002, title: "테스트 스릴러", original_title: "Test Thriller", genre_ids: [53], runtime: 115 },
   { id: 910003, title: "테스트 긴 영화", original_title: "Test Long", genre_ids: [53], runtime: 160 },
   { id: 910004, title: "테스트 드라마", original_title: "Test Drama", genre_ids: [18], runtime: 100 },
+  { id: 910005, title: "테스트 대여 스릴러", original_title: "Test Rental Thriller", genre_ids: [53], runtime: 110 },
 ].map(movie => ({ ...movie, release_date: "2024-01-01", overview: "자동 검증을 위한 가상 영화입니다.", origin_country: ["KR"], vote_average: 8.5, vote_count: 1000, adult: false, poster_path: null }));
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
@@ -15,16 +16,25 @@ globalThis.fetch = async (input, init) => {
     if (path === "/watch/providers/movie") body = { results: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }, { provider_id: 97, provider_name: "조회 실패 테스트", display_priority: 2 }] };
     else if (path === "/discover/movie") {
       if (url.searchParams.get("with_watch_providers") === "97") throw new Error("Injected upstream outage");
-      const genre = Number(url.searchParams.get("with_genres"));
+      const genres = (url.searchParams.get("with_genres") ?? "").split(",").filter(Boolean).map(Number);
+      const without = (url.searchParams.get("without_genres") ?? "").split(",").filter(Boolean).map(Number);
       const maxRuntime = Number(url.searchParams.get("with_runtime.lte")) || 999;
-      body = { results: movies.filter(movie => (!genre || movie.genre_ids.includes(genre)) && movie.runtime <= maxRuntime), total_pages: 1 };
+      const selected = movies.filter(movie => genres.every(genre => movie.genre_ids.includes(genre)) && !without.some(genre => movie.genre_ids.includes(genre)) && movie.runtime <= maxRuntime
+        && (!url.searchParams.has("with_origin_country") || movie.origin_country.includes(url.searchParams.get("with_origin_country")))
+        && (!url.searchParams.has("certification") || url.searchParams.get("certification") === "15")
+        && (!url.searchParams.has("primary_release_date.gte") || movie.release_date >= url.searchParams.get("primary_release_date.gte"))
+        && (!url.searchParams.has("primary_release_date.lte") || movie.release_date <= url.searchParams.get("primary_release_date.lte"))
+        && (!(url.searchParams.get("with_watch_providers") === "8" && url.searchParams.get("with_watch_monetization_types") === "flatrate") || movie.id !== 910005));
+      const paged = url.searchParams.has("with_watch_providers") && selected.length > 1;
+      const page = Number(url.searchParams.get("page")) || 1;
+      body = { results: paged ? selected.slice(page - 1, page) : selected, total_pages: paged ? selected.length : 1 };
     } else if (path.startsWith("/search/")) body = { results: movies.filter(movie => (movie.title + movie.original_title).includes(url.searchParams.get("query") ?? "")), total_pages: 1 };
-    else if (/\/watch\/providers$/.test(path)) body = { results: { KR: { flatrate: [{ provider_id: 8, provider_name: "Netflix" }], link: "https://www.themoviedb.org/movie/910002/watch?locale=KR" } } };
+    else if (/\/watch\/providers$/.test(path)) body = { results: { KR: { flatrate: [{ provider_id: path.includes("910005") ? 9 : 8, provider_name: "가상 구독 서비스" }], rent: [{ provider_id: 8, provider_name: "Netflix" }], link: `https://www.themoviedb.org/movie/${path.split("/")[2]}/watch?locale=KR` } } };
     else if (/\/videos$/.test(path)) body = { results: [] };
     else if (/\/release_dates$/.test(path)) body = { results: [] };
     else if (/^\/movie\/\d+$/.test(path)) {
       const movie = movies.find(item => item.id === Number(path.split("/").at(-1)));
-      body = movie ? { ...movie, production_countries: [{ iso_3166_1: "KR" }], release_dates: { results: [] } } : { success: false };
+      body = movie ? { ...movie, production_countries: [{ iso_3166_1: "KR" }], release_dates: { results: [{ iso_3166_1: "KR", release_dates: [{ certification: "15" }] }] } } : { success: false };
     } else body = { results: movies, total_pages: 1 };
     return Response.json(body);
   }

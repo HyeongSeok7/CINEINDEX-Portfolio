@@ -2,22 +2,25 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { FilterForm } from "@/components/filter-form";
 import { MovieCard } from "@/components/movie-card";
-import { searchCatalog } from "@/lib/providers";
+import { getKoreanWatchServices, searchCatalog } from "@/lib/providers";
 import { ages, countries, genres } from "@/lib/catalog";
+import { accessOptions, hasViewingFilters, parseViewingFilters, releasePeriods, runtimeOptions, type ViewingKey } from "@/lib/viewing-filters";
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from "@/components/ui/pagination";
 import styles from "./search.module.css";
 
 export const dynamic = "force-dynamic";
 
-type FilterKey = "q" | "genre" | "country" | "kind" | "age";
-type Params = Partial<Record<FilterKey | "page", string | string[]>>;
-const filterKeys: FilterKey[] = ["q", "genre", "country", "kind", "age"];
+type FilterKey = "q" | "genre" | "country" | "kind" | "age" | ViewingKey;
+type Params = Partial<Record<FilterKey | "page" | "advanced" | "invalid", string | string[]>>;
+const filterKeys: FilterKey[] = ["q", "genre", "country", "kind", "age", "provider", "maxRuntime", "period", "access"];
 const filterLabels: Record<FilterKey, string> = {
   q: "제목", genre: "장르", country: "제작 국가", kind: "종류", age: "관람등급",
+  provider: "시청처", maxRuntime: "상영시간", period: "개봉 시기", access: "이용 방식",
 };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const raw = await searchParams;
+  const viewing = parseViewingFilters(raw);
   const supplied = Object.fromEntries(filterKeys.map((key) => {
     const value = raw[key];
     return [key, typeof value === "string" && value !== "all" ? value.slice(0, 100) : ""];
@@ -28,15 +31,32 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     country: countries.includes(supplied.country) ? supplied.country : "",
     kind: supplied.kind === "애니메이션" || supplied.kind === "극영화" ? supplied.kind : "",
     age: ages.includes(supplied.age) ? supplied.age : "",
+    ...viewing.values,
   };
   const requestedPage = typeof raw.page === "string" && /^\d+$/.test(raw.page) ? Number(raw.page) : 1;
   const page = Math.max(1, Math.min(50, requestedPage));
-  const result = await searchCatalog({ ...values, page });
+  const { services, unavailable: providersUnavailable } = await getKoreanWatchServices();
+  const providerError = values.provider && !services.some(service => service.id === values.provider)
+    ? providersUnavailable ? "선택한 시청처를 확인할 수 없습니다. 잠시 후 다시 검색해 주세요."
+      : "한국 시청처 목록에 없는 서비스입니다. 세부 조건에서 다시 선택해 주세요." : null;
+  const validationError = viewing.error || providerError || (raw.invalid === "1" ? "이전 검색 조건을 확인할 수 없습니다. 세부 조건에서 다시 선택해 주세요." : null);
+  const result = validationError
+    ? { movies: [], source: "tmdb" as const, unavailable: true, error: validationError, page: 1, totalPages: 1 }
+    : await searchCatalog({ ...values, page });
   const activeFilters = filterKeys.filter((key) => values[key]);
-  const quickStartHeading = !values.q && !values.kind && !values.age
+  const viewingActive = hasViewingFilters(values);
+  const quickStartHeading = !values.q && !values.kind && !values.age && !viewingActive
     ? values.genre && !values.country ? `${values.genre} 영화`
       : values.country && !values.genre ? `${values.country} 영화` : null
     : null;
+  const displayValues: Record<FilterKey, string> = {
+    ...values,
+    kind: values.kind === "극영화" ? "애니메이션 제외" : values.kind,
+    provider: services.find(service => service.id === values.provider)?.name ?? "선택한 시청처",
+    maxRuntime: runtimeOptions.find(item => item.value === values.maxRuntime)?.label ?? "",
+    period: releasePeriods.find(item => item.value === values.period)?.label ?? "",
+    access: accessOptions.find(item => item.value === values.access)?.label ?? "",
+  };
 
   const hrefFor = (excluded?: FilterKey, newPage?: number) => {
     const query = new URLSearchParams();
@@ -46,7 +66,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     return params ? `/search?${params}` : "/search";
   };
 
-  const emptyHint = result.partial
+  const emptyHint = result.unavailable ? "조건을 확인하거나 잠시 후 다시 시도해 주세요."
+    : result.partial
     ? "일부 영화의 상세 정보를 확인하지 못했습니다. 잠시 후 같은 조건으로 다시 검색해 주세요."
     : result.source === "demo" && values.age
     ? "시연 목록에는 관람등급 정보가 없습니다. 등급 조건을 지우고 다시 찾아보세요."
@@ -69,11 +90,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <h1>{quickStartHeading ?? "영화 찾기"}</h1>
           <p>{quickStartHeading
             ? "선택한 조건의 영화를 아래에서 확인하세요. 세부 조건을 추가해 더 좁힐 수 있습니다."
-            : "제목부터 검색해 보세요. 원하는 영화가 많다면 세부 조건으로 좁힐 수 있습니다."}</p>
-          <Link href="/tonight" className="outline-button">시청처·상영시간으로 오늘 볼 영화 고르기 →</Link>
+            : "제목으로 찾거나, 시청처·상영시간·장르 등 원하는 조건을 조합해 보세요."}</p>
         </div>
 
-        <FilterForm values={values} demoMode={result.source === "demo"} />
+        <FilterForm values={values} demoMode={result.source === "demo"} services={services} providersUnavailable={providersUnavailable} expanded={raw.advanced === "1" || Boolean(validationError)} />
 
         {!activeFilters.length ? (
           <div className={styles.startHere}>
@@ -87,8 +107,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <div className={styles.activeFilters} aria-label="적용 중인 검색 조건">
             <span>적용한 조건</span>
             {activeFilters.map((key) => (
-              <Link key={key} href={hrefFor(key)} className={styles.filterChip} aria-label={`${filterLabels[key]} ${values[key]} 조건 지우기`}>
-                {filterLabels[key]}: {key === "kind" && values[key] === "극영화" ? "애니메이션 제외" : values[key]}
+              <Link key={key} href={hrefFor(key)} className={styles.filterChip} aria-label={`${filterLabels[key]} ${displayValues[key]} 조건 지우기`}>
+                {filterLabels[key]}: {displayValues[key]}
                 <span aria-hidden="true">×</span>
               </Link>
             ))}
@@ -97,11 +117,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
         {result.error ? <div className="inline-alert" role="status">{result.error}</div> : null}
         {result.source === "demo" ? <div className="inline-info">현재는 기능 시연용 영화 목록입니다. 최신 작품 정보와 관람등급은 영화 데이터 API 연결 후 제공됩니다.</div> : null}
+        {viewingActive ? <p className={styles.sourceNote}>개봉 영화 중 선택한 조건으로 찾습니다. 시청처 정보: <a href="https://www.justwatch.com/kr" target="_blank" rel="noopener noreferrer">JustWatch</a> · TMDB (한국 기준). 실제 제공 여부와 가격은 해당 서비스에서 확인해 주세요.</p> : null}
 
         <div className="results-line" id="search-results">
           <strong>{result.searchScope ? "현재 검색 범위" : "현재 페이지"} 영화 {result.movies.length}편</strong>
           <span>{result.source === "tmdb"
-            ? result.error && !result.partial ? "TMDB 최근 저장 정보"
+            ? result.unavailable ? "검색 정보 확인 필요"
+              : result.error && !result.partial ? "TMDB 최근 저장 정보"
               : result.searchScope ? `TMDB 제목 검색 ${result.searchScope.from}–${result.searchScope.to}페이지 확인 · 탐색 범위 최대 ${result.searchScope.totalRawPages}페이지`
               : values.q ? "TMDB 제목 검색 결과" : "TMDB 인기순 · 검색 시점 기준"
             : "기능 시연용 영화 목록"}</span>
@@ -110,7 +132,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} />)}</div>
         ) : (
           <div className="empty-panel">
-            <h2>{result.searchScope ? "이 검색 범위에서 영화를 찾지 못했어요" : "이 페이지에서 영화를 찾지 못했어요"}</h2>
+            <h2>{result.unavailable ? validationError ? "검색 조건을 확인해 주세요" : "영화 정보를 불러오지 못했어요" : result.searchScope ? "이 검색 범위에서 영화를 찾지 못했어요" : "이 페이지에서 영화를 찾지 못했어요"}</h2>
             <p>{emptyHint}</p>
             <div className={styles.emptyActions}>
               {result.page < result.totalPages ? <Link href={hrefFor(undefined, result.page + 1)} className="solid-button">{result.searchScope ? "다음 검색 범위 보기" : "다음 페이지 보기"}</Link> : null}

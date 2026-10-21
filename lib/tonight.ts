@@ -1,9 +1,8 @@
 import { getRankingGenre } from "./ranking-genres";
+import { accessOptions, releasePeriods } from "./viewing-filters";
 
 export type TonightFilters = { genre: string; provider: string; maxRuntime: string; period: string; access: string; page: number };
 export type WatchService = { id: string; name: string };
-export const tonightPeriods = [{ value: "", label: "전체 연도" }, { value: "recent", label: "최근 5년" }, { value: "classic", label: "2010년 이전" }];
-export const tonightAccess = [{ value: "", label: "전체 이용 방식" }, { value: "flatrate", label: "구독" }, { value: "free", label: "무료·광고 포함" }, { value: "rent", label: "대여" }, { value: "buy", label: "구매" }];
 
 export function parseTonightFilters(query: Record<string, string | string[] | undefined>): { filters: TonightFilters; error: string | null } {
   const filters: TonightFilters = { genre: "", provider: "", maxRuntime: "120", period: "", access: "", page: 1 };
@@ -16,32 +15,13 @@ export function parseTonightFilters(query: Record<string, string | string[] | un
   const valid = (!filters.genre || Boolean(getRankingGenre(filters.genre))) &&
     (!filters.provider || /^[1-9]\d{0,5}$/.test(filters.provider)) &&
     ["", "90", "120", "150", "180"].includes(filters.maxRuntime) &&
-    tonightPeriods.some(item => item.value === filters.period) && tonightAccess.some(item => item.value === filters.access);
+    (!filters.period || releasePeriods.some(item => item.value === filters.period)) && (!filters.access || accessOptions.some(item => item.value === filters.access));
   if (!valid) return { filters, error: "검색 조건이 올바르지 않습니다. 아래 항목에서 다시 선택해 주세요." };
   if (query.page !== undefined) {
     if (typeof query.page !== "string" || !/^[1-9]\d?$/.test(query.page) || Number(query.page) > 50) return { filters, error: "페이지 번호는 1부터 50까지 선택할 수 있습니다." };
     filters.page = Number(query.page);
   }
   return { filters, error: null };
-}
-
-export function tonightDiscoverParams(filters: TonightFilters, today: string): Record<string, string> {
-  const params: Record<string, string> = { include_adult: "false", include_video: "false", sort_by: "popularity.desc", "vote_count.gte": "20", "primary_release_date.lte": today, page: String(filters.page) };
-  if (filters.genre) params.with_genres = filters.genre;
-  if (filters.maxRuntime) { params["with_runtime.gte"] = "1"; params["with_runtime.lte"] = filters.maxRuntime; }
-  if (filters.period === "recent") params["primary_release_date.gte"] = `${Number(today.slice(0, 4)) - 4}-01-01`;
-  if (filters.period === "classic") params["primary_release_date.lte"] = "2009-12-31";
-  if (filters.provider || filters.access) params.watch_region = "KR";
-  if (filters.provider) params.with_watch_providers = filters.provider;
-  if (filters.access) params.with_watch_monetization_types = filters.access === "free" ? "free|ads" : filters.access;
-  return params;
-}
-
-export function tonightHref(filters: TonightFilters, page = 1): string {
-  const params = new URLSearchParams({ find: "1", maxRuntime: filters.maxRuntime });
-  for (const key of ["genre", "provider", "period", "access"] as const) if (filters[key]) params.set(key, filters[key]);
-  if (page > 1) params.set("page", String(page));
-  return "/tonight?" + params.toString() + "#tonight-results";
 }
 
 export function normalizeWatchServices(payload: unknown): WatchService[] {
@@ -55,4 +35,20 @@ export function normalizeWatchServices(payload: unknown): WatchService[] {
     }
   }
   return [...unique.values()].slice(0, 150);
+}
+
+export function legacyTonightSearchHref(query: Record<string, string | string[] | undefined>): string {
+  const { filters, error } = parseTonightFilters(query);
+  const params = new URLSearchParams({ advanced: "1" });
+  if (error) params.set("invalid", "1");
+  else {
+    const genre = getRankingGenre(filters.genre);
+    if (genre) params.set("genre", genre.name);
+    for (const key of ["provider", "period", "access"] as const) if (filters[key]) params.set(key, filters[key]);
+    // Submitted/bookmarked searches retain the old default two-hour limit;
+    // a plain entry link just opens the unified form without a hidden filter.
+    if ((query.find === "1" || query.maxRuntime !== undefined) && filters.maxRuntime) params.set("maxRuntime", filters.maxRuntime);
+    if (filters.page > 1) params.set("page", String(filters.page));
+  }
+  return "/search?" + params.toString();
 }

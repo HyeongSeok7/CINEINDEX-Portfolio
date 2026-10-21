@@ -30,23 +30,65 @@ test("taste settings save, edit, skip and reset without changing the user's libr
   await expect(page.getByText("아직 보고 싶은 영화 기록이 없습니다.", { exact: true })).toBeVisible();
 });
 
-test("tonight combines filters, preserves selections and handles provider outages without fallback movies", async ({ page }) => {
-  await page.goto("/tonight");
-  await page.getByLabel("장르", { exact: true }).selectOption("53");
-  await page.getByLabel("시청처", { exact: true }).selectOption("8");
-  await page.getByLabel("이용 방식", { exact: true }).selectOption("flatrate");
-  await page.getByRole("button", { name: "조건에 맞는 영화 찾기" }).click();
+test("unified search combines viewing filters and preserves them through pagination and chip removal", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /조건으로 영화 찾기/ }).click();
+  await expect(page).toHaveURL(/\/search\?advanced=1/);
+  await expect(page.getByRole("combobox", { name: "시청처", exact: true })).toBeVisible();
+  const choose = async (label: string, option: string) => {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await choose("장르", "스릴러");
+  await choose("시청처", "Netflix");
+  await choose("상영시간", "120분 이하");
+  await choose("개봉 시기", "최근 5년");
+  await page.getByRole("button", { name: "조건 적용하기" }).click();
   await expect(page.getByRole("heading", { name: "테스트 스릴러", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "테스트 긴 영화", exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("시청처", { exact: true })).toHaveValue("8");
-  await page.screenshot({ path: "outputs/tonight-desktop-check.png", fullPage: true });
+  await page.getByRole("link", { name: "다음", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "테스트 대여 스릴러", exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("maxRuntime")).toBe("120");
+  expect(new URL(page.url()).searchParams.get("period")).toBe("recent");
+  await expect(page.getByRole("combobox", { name: "시청처", exact: true })).toHaveText("Netflix");
+  await page.getByRole("link", { name: "시청처 Netflix 조건 지우기", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "시청처", exact: true })).toHaveText("전체 시청처");
+  expect(new URL(page.url()).searchParams.has("page")).toBe(false);
+  expect(new URL(page.url()).searchParams.get("maxRuntime")).toBe("120");
+  await page.screenshot({ path: "outputs/search-filters-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  await page.screenshot({ path: "outputs/tonight-mobile-check.png", fullPage: true });
-  await page.getByLabel("시청처", { exact: true }).selectOption("97");
-  await page.getByRole("button", { name: "조건에 맞는 영화 찾기" }).click();
+  await page.screenshot({ path: "outputs/search-filters-mobile.png", fullPage: true });
+  await choose("시청처", "조회 실패 테스트");
+  await page.getByRole("button", { name: "조건 적용하기" }).click();
   await expect(page.getByText(/조건에 맞는 영화를 잠시 불러올 수 없습니다/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "테스트 스릴러", exact: true })).toHaveCount(0);
+});
+
+test("title search applies every selected condition and old movie-night links reach the unified form", async ({ page }) => {
+  await page.goto("/tonight?find=1&genre=53&provider=8&period=recent&access=flatrate");
+  await expect(page).toHaveURL(/\/search\?/);
+  expect(new URL(page.url()).searchParams.get("genre")).toBe("스릴러");
+  expect(new URL(page.url()).searchParams.get("maxRuntime")).toBe("120");
+  await page.getByLabel("영화 제목", { exact: true }).fill("테스트");
+  for (const [label, option] of [["제작 국가", "한국"], ["관람등급", "15세 이상"]]) {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await page.getByRole("button", { name: "영화 찾기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "테스트 스릴러", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "테스트 긴 영화", exact: true })).toHaveCount(0);
+  // Netflix rental + another service's subscription is NOT a Netflix subscription.
+  await expect(page.getByRole("heading", { name: "테스트 대여 스릴러", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("영화 제목", { exact: true })).toHaveValue("테스트");
+  await page.getByRole("combobox", { name: "상영시간", exact: true }).click();
+  await page.getByRole("option", { name: "90분 이하", exact: true }).click();
+  await page.getByRole("button", { name: "조건 적용하기" }).click();
+  await expect(page.getByRole("heading", { name: "이 검색 범위에서 영화를 찾지 못했어요", exact: true })).toBeVisible();
+  await expect(page.getByLabel("영화 제목", { exact: true })).toHaveValue("테스트");
+  await page.getByRole("link", { name: "모든 검색 조건 지우기", exact: true }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(page.getByRole("heading", { name: "테스트 긴 영화", exact: true })).toBeVisible();
 });
 
 test("operational dashboard is administrator-only and shows observed upstream failures", async ({ page, context, browser }) => {

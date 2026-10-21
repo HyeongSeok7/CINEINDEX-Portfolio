@@ -268,6 +268,23 @@ button,input {
 .quick-tags a:hover {
   border-color:#e8ac63
 }
+.hero-filter-link {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  max-width:500px;
+  padding:14px 16px;
+  margin-top:14px;
+  border:1px solid #69543c;
+  border-radius:7px;
+  background:#e8ac6309;
+  color:#e8b477
+}
+.hero-filter-link span {flex:1;min-width:0}
+.hero-filter-link strong {display:block;font-size:15px;font-weight:700}
+.hero-filter-link small {display:block;margin-top:4px;color:#b7bac2;font-size:12px;line-height:1.6}
+.hero-filter-link:hover {border-color:#e8ac63;background:#e8ac6312}
+.hero-filter-link:focus-visible {outline:2px solid #e8ac63;outline-offset:3px}
 .intro-copy>.first-visit-note {
   font-size:13px;
   line-height:1.5;
