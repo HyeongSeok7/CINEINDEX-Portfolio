@@ -128,7 +128,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               : "TMDB 인기 지수 높은 순 · 조회 시점 기준"
             : "기능 시연용 영화 목록"}</span>
         </div>
-        {result.searchScope && result.searchScope.totalSourcePages > result.searchScope.sourcePages ? <p className={styles.sourceNote}>제목 검색 결과의 앞 {result.searchScope.sourcePages}페이지에서 확인한 후보를 인기 지수로 정렬합니다. 이후 원본 페이지의 영화는 포함하지 않습니다.</p> : null}
+        {result.searchScope && result.searchScope.totalSourcePages > result.searchScope.sourcePages ? <p className={styles.sourceNote}>제목 검색에서 확인한 {result.searchScope.sourcePages}개 페이지의 후보를 인기 지수로 정렬합니다. 확인 범위 밖의 영화는 포함하지 않습니다.</p> : null}
         {result.source === "tmdb" && !result.unavailable ? <p className={styles.sortNote}>인기 지수는 TMDB의 관심도 지표이며 평점과 다릅니다. 각 영화에 표시된 인기 지수를 기준으로 정렬합니다.</p> : null}
         {result.movies.length ? (
           <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} showPopularity={result.source === "tmdb"} />)}</div>

@@ -16,7 +16,7 @@ test("taste settings save, edit, skip and reset without changing the user's libr
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("checkbox", { name: "SF", exact: true }).check();
   await page.getByRole("button", { name: /좋아하는 영화도 고르기/ }).click();
-  await page.getByLabel("영화 제목", { exact: true }).fill("테스트 드라마");
+  await page.getByLabel("영화 제목", { exact: true }).fill("테스트드라마");
   await page.getByRole("button", { name: "검색", exact: true }).click();
   await page.getByRole("button", { name: /테스트 드라마.*선택/ }).click();
   await page.getByRole("button", { name: "이 취향으로 추천받기", exact: true }).click();
@@ -160,4 +160,26 @@ test("top-rated statistics show exact KOBIS movie titles even when that movie is
   await page.screenshot({ path: "outputs/statistics-kobis-title.png", fullPage: true });
   await koreanMovie.click();
   await expect(page.getByRole("heading", { name: "통계 검증용 한국 영화", exact: true })).toBeVisible();
+});
+
+test("home and catalog title search ignore spacing without losing sequels, popularity order or advanced filters", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("영화 제목으로 찾기", { exact: true }).fill("더퍼지");
+  await page.getByRole("button", { name: "검색", exact: true }).click();
+  const expected = ["더 퍼지: 거리의 반란", "더 퍼지: 심판의 날", "더퍼지"];
+  await expect(page.locator(".film-card h3")).toHaveText(expected);
+  await expect(page.locator(".film-popularity")).toHaveCount(3);
+  expect(await page.locator(".film-popularity").evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("data-popularity"))))).toEqual([200, 100, 50]);
+  await page.getByLabel("영화 제목", { exact: true }).fill("더 퍼지");
+  await page.getByRole("button", { name: "영화 찾기", exact: true }).click();
+  await expect(page.locator(".film-card h3")).toHaveText(expected);
+  await page.getByLabel("영화 제목", { exact: true }).fill("더 퍼 지");
+  await page.getByRole("button", { name: "영화 찾기", exact: true }).click();
+  await expect(page.locator(".film-card h3")).toHaveText(expected);
+  await page.goto("/search?q=" + encodeURIComponent("더퍼지") + "&genre=" + encodeURIComponent("스릴러") + "&provider=8&access=flatrate&maxRuntime=120");
+  await expect(page.getByRole("heading", { name: "영화 찾기", exact: true })).toBeVisible();
+  await expect(page.locator(".film-card").first()).toBeVisible();
+  await expect(page.locator(".film-card h3")).toHaveText([expected[0], expected[2]]);
+  await expect(page.getByLabel("영화 제목", { exact: true })).toHaveValue("더퍼지");
+  await page.screenshot({ path: "outputs/search-without-spaces.png", fullPage: true });
 });

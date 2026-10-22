@@ -9,6 +9,12 @@ const movies = [
   { id: 910005, title: "테스트 대여 스릴러", original_title: "Test Rental Thriller", genre_ids: [53], runtime: 110 },
 ].map((movie,index) => ({ ...movie, release_date: "2024-01-01", overview: "자동 검증을 위한 가상 영화입니다.", origin_country: ["KR"], vote_average: 9.5-index, vote_count: 1000, popularity: [80,300,140,90,150][index], adult: false, poster_path: null }));
 const titleOrderMovies=Array.from({length:45},(_,index)=>({...movies[1],id:920001+index,title:`인기 정렬 검증 ${index+1}`,original_title:`Popularity fixture ${index+1}`,popularity:index+1,vote_average:10-(index+1)/10}));
+const spacingMovies = [
+  { ...movies[1], id: 930001, title: "더퍼지", original_title: "The Purge", popularity: 50 },
+  { ...movies[1], id: 930002, title: "더 퍼지: 거리의 반란", original_title: "The Purge: Anarchy", popularity: 200 },
+  { ...movies[2], id: 930003, title: "더 퍼지: 심판의 날", original_title: "The Purge: Election Year", popularity: 100 },
+  { ...movies[1], id: 930004, title: "퍼지 로직", original_title: "Unrelated Film", popularity: 1000 },
+];
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   if (url.hostname === "api.themoviedb.org") {
@@ -34,13 +40,13 @@ globalThis.fetch = async (input, init) => {
       if(url.searchParams.get("query")==="인기정렬검증") {
         const page=Number(url.searchParams.get("page"))||1;
         body={results:titleOrderMovies.slice((page-1)*20,page*20),total_pages:3};
-      } else body = { results: movies.filter(movie => (movie.title + movie.original_title).includes(url.searchParams.get("query") ?? "")), total_pages: 1 };
+      } else body = { results: [...movies, ...spacingMovies].filter(movie => (movie.title + movie.original_title).toLowerCase().includes(url.searchParams.get("query") ?? "")), total_pages: 1 };
     }
     else if (/\/watch\/providers$/.test(path)) body = { results: { KR: { flatrate: [{ provider_id: path.includes("910005") ? 9 : 8, provider_name: "가상 구독 서비스" }], rent: [{ provider_id: 8, provider_name: "Netflix" }], link: `https://www.themoviedb.org/movie/${path.split("/")[2]}/watch?locale=KR` } } };
     else if (/\/videos$/.test(path)) body = { results: [] };
     else if (/\/release_dates$/.test(path)) body = { results: [] };
     else if (/^\/movie\/\d+$/.test(path)) {
-      const movie = [...movies,...titleOrderMovies].find(item => item.id === Number(path.split("/").at(-1)));
+      const movie = [...movies,...titleOrderMovies,...spacingMovies].find(item => item.id === Number(path.split("/").at(-1)));
       body = movie ? { ...movie, popularity:10000-movie.popularity, production_countries: [{ iso_3166_1: "KR" }], release_dates: { results: [{ iso_3166_1: "KR", release_dates: [{ certification: "15" }] }] } } : { success: false };
     } else body = { results: movies, total_pages: 1 };
     return Response.json(body);

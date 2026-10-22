@@ -1,4 +1,5 @@
 import { rankingGenres } from "./ranking-genres";
+import { matchesTitleSearch } from "./title-search";
 
 export type Movie = {
   id: string;
@@ -40,8 +41,7 @@ export const ages = ["전체 관람가","12세 이상","15세 이상","19세 이
 
 export function demoMovie(id:string){ return demoMovies.find(movie=>movie.id===id) ?? null; }
 export function filterMovies(movies:Movie[], filters:{q?:string;genre?:string;country?:string;kind?:string;age?:string}){
-  const q=(filters.q??"").trim().toLocaleLowerCase("ko");
-  return movies.filter(m=>(!q || (m.title+" "+m.originalTitle).toLocaleLowerCase("ko").includes(q))
+  return movies.filter(m=>matchesTitleSearch(filters.q??"",m.title,m.originalTitle)
     && (!filters.genre || m.genres.includes(filters.genre))
     && (!filters.country || m.country===filters.country)
     && (!filters.kind || m.kind===filters.kind)
