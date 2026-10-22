@@ -226,11 +226,11 @@ export async function searchCatalog(filters:{q?:string;genre?:string;country?:st
 export class MovieTemporarilyUnavailableError extends Error {
   constructor(){super("MOVIE_TEMPORARILY_UNAVAILABLE");}
 }
-export async function getMovie(id:string,options:{throwOnUnavailable?:boolean}={}):Promise<Movie|null>{
+export async function getMovie(id:string,options:{throwOnUnavailable?:boolean;timeoutMs?:number}={}):Promise<Movie|null>{
   if(id.startsWith("kobis-")){
     const code=kobisCodeFromId(id);
     if(!code)return null;
-    const detail=await getKobisMovieDetail(code);
+    const detail=await getKobisMovieDetail(code,{timeoutMs:options.timeoutMs});
     if(!detail.movie){
       if(options.throwOnUnavailable&&!detail.notFound)throw new MovieTemporarilyUnavailableError();
       return null;
@@ -246,7 +246,7 @@ export async function getMovie(id:string,options:{throwOnUnavailable?:boolean}={
       if(options.throwOnUnavailable)throw new MovieTemporarilyUnavailableError();
       return null;
     }
-    const data=await tmdb<TmdbDetail>("/movie/"+number,{append_to_response:"release_dates"});
+    const data=await tmdb<TmdbDetail>("/movie/"+number,{append_to_response:"release_dates"},{timeoutMs:options.timeoutMs});
     return data.adult?null:fromTmdb(data,data);
   }catch(error){
     if(error instanceof MovieTemporarilyUnavailableError)throw error;

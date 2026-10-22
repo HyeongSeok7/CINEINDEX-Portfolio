@@ -258,7 +258,7 @@ export default async function MyPage({
           </div>
         ) : null}
         <Suspense fallback={<LibraryStatisticsLoading />}>
-          <LibraryStatistics userId={user.userId} />
+          <LibraryStatistics userId={user.userId} knownMovies={pageMovies} />
         </Suspense>
         {showRecommendations ? (
           <section aria-labelledby="personal-title">

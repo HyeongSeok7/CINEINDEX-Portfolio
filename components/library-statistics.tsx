@@ -1,13 +1,31 @@
 import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
 import { BarChart3, ChevronDown, ArrowUpRight } from "lucide-react";
 import { userLibraryStatistics } from "@/lib/library-data";
-import { recordMovieTitle, type LibraryStatistics as Statistics } from "@/lib/library-statistics";
+import { hasRecordMovieTitle, recordMovieTitle, resolveStatisticsMovieTitles, type LibraryStatistics as Statistics } from "@/lib/library-statistics";
 import { movieHref } from "@/lib/movie-links";
+import { getMovie } from "@/lib/providers";
 import styles from "./library-statistics.module.css";
 
 const number = (value: number) => value.toLocaleString("ko-KR");
 
-export function LibraryStatisticsPanel({ stats }: { stats: Statistics }) {
+type KnownMovies = ReadonlyMap<string, { id: string; title: string }>;
+
+function TopRatedList({ items, loading = false }: { items: Statistics["topRated"]; loading?: boolean }) {
+  return <ol aria-busy={loading || undefined}>{items.map(item => <li key={item.movieId}>
+    <Link href={movieHref(item.movieId)}>
+      <span>{loading && !hasRecordMovieTitle(item.movieId, item.title) ? "영화 제목을 불러오는 중…" : recordMovieTitle(item.movieId, item.title)}</span>
+      <strong>{(item.rating / 2).toFixed(1)} <small>/ 5</small></strong><ArrowUpRight size={15} aria-hidden="true" />
+    </Link>
+  </li>)}</ol>;
+}
+
+async function ResolvedTopRatedList({ items, knownMovies }: { items: Statistics["topRated"]; knownMovies?: KnownMovies }) {
+  const resolved = await resolveStatisticsMovieTitles(items, id => getMovie(id, { timeoutMs: 2500 }), knownMovies);
+  return <TopRatedList items={resolved} />;
+}
+
+export function LibraryStatisticsPanel({ stats, topRatedContent }: { stats: Statistics; topRatedContent?: ReactNode }) {
   const maxMonths = Math.max(1, ...stats.months.map(item => item.count));
   const maxRatings = Math.max(1, ...stats.ratings.map(item => item.count));
   const maxGenres = Math.max(1, ...stats.genres.map(item => item.count));
@@ -44,7 +62,7 @@ export function LibraryStatisticsPanel({ stats }: { stats: Statistics }) {
       </div>
       {stats.topRated.length ? <section className={styles.topRated} aria-labelledby="stats-top-title">
         <h3 id="stats-top-title">내가 높게 평가한 영화</h3>
-        <ol>{stats.topRated.map(item => <li key={item.movieId}><Link href={movieHref(item.movieId)}><span>{recordMovieTitle(item.movieId, item.title)}</span><strong>{(item.rating / 2).toFixed(1)} <small>/ 5</small></strong><ArrowUpRight size={15} aria-hidden="true" /></Link></li>)}</ol>
+        {topRatedContent ?? <TopRatedList items={stats.topRated} />}
       </section> : null}
     </div>
   </details>;
@@ -54,12 +72,16 @@ export function LibraryStatisticsLoading() {
   return <div className={styles.loading} aria-busy="true"><BarChart3 size={20} aria-hidden="true" /><strong>내 영화 통계</strong><span role="status">기록을 집계하고 있습니다.</span></div>;
 }
 
-export async function LibraryStatistics({ userId }: { userId: string }) {
+export async function LibraryStatistics({ userId, knownMovies }: { userId: string; knownMovies?: KnownMovies }) {
   let stats: Statistics | null = null;
   try { stats = await userLibraryStatistics(userId); }
   catch (error) {
     console.error("my-library-statistics", error);
   }
   if (!stats) return <div className={styles.loading} role="status"><BarChart3 size={20} aria-hidden="true" /><strong>내 영화 통계</strong><span>통계를 잠시 불러올 수 없습니다.</span><Link href="/me">다시 확인</Link></div>;
-  return <LibraryStatisticsPanel stats={stats} />;
+  return <LibraryStatisticsPanel stats={stats} topRatedContent={
+    <Suspense fallback={<TopRatedList items={stats.topRated} loading />}>
+      <ResolvedTopRatedList items={stats.topRated} knownMovies={knownMovies} />
+    </Suspense>
+  } />;
 }

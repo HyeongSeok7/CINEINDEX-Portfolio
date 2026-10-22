@@ -143,3 +143,21 @@ test("existing movie review and favorite writes continue working after the new i
   const wrongOrigin = await context.request.post("/api/taste", { data: { action: "reset" }, headers: { Origin: "https://untrusted.example" } });
   expect(wrongOrigin.status()).toBe(403);
 });
+
+test("top-rated statistics show exact KOBIS movie titles even when that movie is outside the current library filter", async ({ page, context }) => {
+  await signIn(context);
+  const review = await context.request.post("/api/reviews", { data: { movieId: "kobis-20250001", rating: 10, body: "KOBIS 통계 제목 검증", spoiler: false }, headers: { Origin: "http://localhost:3017" } });
+  expect(review.ok()).toBeTruthy();
+  await page.goto("/me?view=reviews&q=" + encodeURIComponent("기존 평점 기능"));
+  await expect(page.locator("#my-library .review-item")).toHaveCount(1);
+  await page.locator("summary").filter({ hasText: "내 영화 통계" }).click();
+  const topRated = page.locator('section[aria-labelledby="stats-top-title"]');
+  const koreanMovie = topRated.getByRole("link", { name: /통계 검증용 한국 영화/ });
+  await expect(koreanMovie).toBeVisible();
+  await expect(koreanMovie).toHaveAttribute("href", "/box-office/movie/20250001");
+  await expect(topRated.getByRole("link", { name: /테스트 스릴러/ })).toBeVisible();
+  await expect(topRated.locator("ol li")).toHaveCount(2);
+  await page.screenshot({ path: "outputs/statistics-kobis-title.png", fullPage: true });
+  await koreanMovie.click();
+  await expect(page.getByRole("heading", { name: "통계 검증용 한국 영화", exact: true })).toBeVisible();
+});

@@ -45,6 +45,13 @@ globalThis.fetch = async (input, init) => {
     } else body = { results: movies, total_pages: 1 };
     return Response.json(body);
   }
-  if (url.hostname.includes("kobis.or.kr")) return Response.json({ movieListResult: { totCnt: 0, movieList: [] } });
+  if (url.hostname.includes("kobis.or.kr")) {
+    if (url.pathname.endsWith("/searchMovieInfo.json") && url.searchParams.get("movieCd") === "20250001") return Response.json({ movieInfoResult: { movieInfo: {
+      movieCd: "20250001", movieNm: "통계 검증용 한국 영화", movieNmEn: "Statistics Korean Movie", prdtYear: "2025", openDt: "20250101", showTm: "115", typeNm: "장편",
+      nations: [{ nationNm: "한국" }], genres: [{ genreNm: "드라마" }], audits: [{ watchGradeNm: "15세이상관람가" }],
+    } } });
+    if (url.pathname.endsWith("/searchDailyBoxOfficeList.json")) return Response.json({ boxOfficeResult: { dailyBoxOfficeList: [] } });
+    return Response.json({ movieListResult: { totCnt: 0, movieList: [] } });
+  }
   return original(input, init);
 };
