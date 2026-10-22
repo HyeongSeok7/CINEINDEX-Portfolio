@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ArrowRight } from "lucide-react";
 import { LibraryStatistics, LibraryStatisticsLoading } from "@/components/library-statistics";
 import { SiteHeader } from "@/components/site-header";
 import { MovieCard } from "@/components/movie-card";
@@ -250,7 +251,12 @@ export default async function MyPage({
             ) : null}
           </div>
         </div>
-        {tasteResult.status === "fulfilled" && !taste ? <div className="method-panel sync-panel"><div><h2>첫 추천을 위한 취향을 알려 주세요</h2><p>좋아하는 장르나 영화 몇 편을 고르면 기존 기록이 없어도 추천을 시작할 수 있습니다.</p></div><Link href="/me/taste" className="solid-button">취향 고르기</Link></div> : null}
+        {tasteResult.status === "fulfilled" && !taste ? (
+          <div className="method-panel sync-panel taste-prompt">
+            <div><h2>첫 추천을 위한 취향을 알려 주세요</h2><p>좋아하는 장르나 영화 몇 편을 고르면 기존 기록이 없어도 추천을 시작할 수 있습니다.</p></div>
+            <Link href="/me/taste" className="solid-button">취향 고르기 <ArrowRight size={18} aria-hidden="true" /></Link>
+          </div>
+        ) : null}
         <Suspense fallback={<LibraryStatisticsLoading />}>
           <LibraryStatistics userId={user.userId} />
         </Suspense>

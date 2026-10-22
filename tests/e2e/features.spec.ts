@@ -7,7 +7,13 @@ async function signIn(context: BrowserContext, account = "member") {
 
 test("taste settings save, edit, skip and reset without changing the user's library", async ({ page, context }) => {
   await signIn(context);
-  await page.goto("/me/taste");
+  await page.goto("/me");
+  await page.getByRole("link", { name: "취향 고르기", exact: true }).waitFor();
+  await page.screenshot({ path: "outputs/taste-prompt-desktop.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "outputs/taste-prompt-mobile.png", fullPage: true });
+  await page.getByRole("link", { name: "취향 고르기", exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("checkbox", { name: "SF", exact: true }).check();
   await page.getByRole("button", { name: /좋아하는 영화도 고르기/ }).click();
   await page.getByLabel("영화 제목", { exact: true }).fill("테스트 드라마");

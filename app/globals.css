@@ -1113,7 +1113,8 @@ button,input {
   line-height:1.65;
   margin:8px 0
 }
-.method-panel a {
+/* Body-link styling must not override button contrast or decoration. */
+.method-panel a:not(:where(.solid-button,.outline-button,.danger-button)) {
   color:#e8ac63;
   text-decoration:underline
 }
@@ -1472,11 +1473,43 @@ button,input {
   color:#d8b887;
   text-align:right
 }
+.taste-prompt {
+  border-color:#6b543b;
+  border-radius:8px;
+  background:linear-gradient(110deg,#211e1a,#151922 65%);
+  padding:26px;
+  gap:24px
+}
+.taste-prompt h2 {
+  color:#f5f1e9;
+  font-size:20px;
+  font-weight:700;
+  line-height:1.45
+}
+.taste-prompt p {color:#c1c6cf}
+.taste-prompt .solid-button {
+  min-width:164px;
+  min-height:50px;
+  flex-shrink:0;
+  padding:12px 22px;
+  color:#17191d;
+  font-size:16px;
+  font-weight:800;
+  text-decoration:none;
+  box-shadow:0 3px 14px #0003
+}
+.taste-prompt .solid-button:focus-visible {
+  outline:2px solid #f6ca91;
+  outline-offset:4px
+}
 @media(max-width:650px) {
   .sync-panel {
     flex-direction:column;
     align-items:start
   }
+  .taste-prompt {padding:22px;gap:16px}
+  .taste-prompt h2 {font-size:18px}
+  .taste-prompt .solid-button {width:100%;min-width:0}
 }
 .site-footer {
   border-top:1px solid #2d323c;
