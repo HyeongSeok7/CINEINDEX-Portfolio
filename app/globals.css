@@ -487,14 +487,28 @@ button,input {
   max-width:80%;
   text-wrap:balance
 }
-.film-popularity {
+.film-metrics {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:5px 10px;
   margin-top:8px;
-  color:#e4b67c;
   font-size:12px;
-  font-weight:600;
   line-height:1.5;
   font-variant-numeric:tabular-nums
 }
+.film-popularity {color:#e4b67c;font-weight:600}
+.film-rating {
+  display:inline-flex;
+  align-items:baseline;
+  gap:3px;
+  color:#d9dde5;
+  white-space:nowrap
+}
+.film-rating-star {color:#e4b67c;font-size:11px;margin-right:1px}
+.film-rating strong {font-weight:700;color:#f2f0eb}
+.film-rating-scale {color:#969eac;font-size:11px}
 .film-meta {
   display:flex;
   justify-content:space-between;
