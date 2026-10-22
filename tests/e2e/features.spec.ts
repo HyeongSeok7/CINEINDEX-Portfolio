@@ -46,8 +46,10 @@ test("unified search combines viewing filters and preserves them through paginat
   await page.getByRole("button", { name: "조건 적용하기" }).click();
   await expect(page.getByRole("heading", { name: "테스트 스릴러", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "테스트 긴 영화", exact: true })).toHaveCount(0);
+  await expect(page.locator(".film-popularity").first()).toHaveAttribute("data-popularity", "300");
   await page.getByRole("link", { name: "다음", exact: true }).click();
   await expect(page.getByRole("heading", { name: "테스트 대여 스릴러", exact: true })).toBeVisible();
+  await expect(page.locator(".film-popularity").first()).toHaveAttribute("data-popularity", "150");
   expect(new URL(page.url()).searchParams.get("maxRuntime")).toBe("120");
   expect(new URL(page.url()).searchParams.get("period")).toBe("recent");
   await expect(page.getByRole("combobox", { name: "시청처", exact: true })).toHaveText("Netflix");
@@ -63,6 +65,23 @@ test("unified search combines viewing filters and preserves them through paginat
   await page.getByRole("button", { name: "조건 적용하기" }).click();
   await expect(page.getByText(/조건에 맞는 영화를 잠시 불러올 수 없습니다/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "테스트 스릴러", exact: true })).toHaveCount(0);
+});
+
+test("TMDB popularity order survives title paging and combined filters despite different detail scores", async ({ page }) => {
+  await page.goto("/search?q="+encodeURIComponent("인기정렬검증"));
+  await expect(page.locator(".film-card h3").first()).toHaveText("인기 정렬 검증 45");
+  const firstScores=await page.locator(".film-popularity").evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("data-popularity"))));
+  expect(firstScores).toEqual(Array.from({length:20},(_,index)=>45-index));
+  await page.getByRole("link",{name:"다음",exact:true}).click();
+  await expect(page.locator(".film-popularity").first()).toHaveAttribute("data-popularity","25");
+  const secondScores=await page.locator(".film-popularity").evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("data-popularity"))));
+  expect(secondScores).toEqual(Array.from({length:20},(_,index)=>25-index));
+  expect(Math.min(...firstScores)).toBeGreaterThan(Math.max(...secondScores));
+  await page.goto("/search?q="+encodeURIComponent("인기정렬검증")+"&provider=8&maxRuntime=120&access=flatrate");
+  await expect(page.locator(".film-card h3").first()).toHaveText("인기 정렬 검증 45");
+  await expect(page.locator(".film-popularity").first()).toHaveAttribute("data-popularity","45");
+  const filtered=await page.locator(".film-popularity").evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("data-popularity"))));
+  expect(filtered).toEqual(Array.from({length:45},(_,index)=>45-index));
 });
 
 test("title search applies every selected condition and old movie-night links reach the unified form", async ({ page }) => {

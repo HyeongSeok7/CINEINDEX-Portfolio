@@ -124,12 +124,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <span>{result.source === "tmdb"
             ? result.unavailable ? "검색 정보 확인 필요"
               : result.error && !result.partial ? "TMDB 최근 저장 정보"
-              : result.searchScope ? `TMDB 제목 검색 ${result.searchScope.from}–${result.searchScope.to}페이지 확인 · 탐색 범위 최대 ${result.searchScope.totalRawPages}페이지`
-              : values.q ? "TMDB 제목 검색 결과" : "TMDB 인기순 · 검색 시점 기준"
+              : result.searchScope ? `TMDB 인기 지수 높은 순 · 제목 검색 후보 ${result.searchScope.from}–${result.searchScope.to} / ${result.searchScope.totalCandidates}편`
+              : "TMDB 인기 지수 높은 순 · 조회 시점 기준"
             : "기능 시연용 영화 목록"}</span>
         </div>
+        {result.searchScope && result.searchScope.totalSourcePages > result.searchScope.sourcePages ? <p className={styles.sourceNote}>제목 검색 결과의 앞 {result.searchScope.sourcePages}페이지에서 확인한 후보를 인기 지수로 정렬합니다. 이후 원본 페이지의 영화는 포함하지 않습니다.</p> : null}
+        {result.source === "tmdb" && !result.unavailable ? <p className={styles.sortNote}>인기 지수는 TMDB의 관심도 지표이며 평점과 다릅니다. 각 영화에 표시된 인기 지수를 기준으로 정렬합니다.</p> : null}
         {result.movies.length ? (
-          <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} />)}</div>
+          <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} showPopularity={result.source === "tmdb"} />)}</div>
         ) : (
           <div className="empty-panel">
             <h2>{result.unavailable ? validationError ? "검색 조건을 확인해 주세요" : "영화 정보를 불러오지 못했어요" : result.searchScope ? "이 검색 범위에서 영화를 찾지 못했어요" : "이 페이지에서 영화를 찾지 못했어요"}</h2>

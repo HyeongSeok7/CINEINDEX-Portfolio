@@ -4,7 +4,8 @@ import { withinPublicLimit } from "./public-limit";
 import { kobisCodeFromId } from "./movie-links";
 import { rankExternalMovies } from "./ranking";
 import { getRankingGenre, movieMatchesRankingGenre, rankingGenres } from "./ranking-genres";
-import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, matchingSummariesAcrossPages, searchPageWindow, SEARCH_MAX_PAGES } from "./search-utils";
+import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, matchingSummariesAcrossPages, SEARCH_MAX_PAGES } from "./search-utils";
+import { byTmdbPopularity, loadPopularTitlePool, popularTitleWindow, validTmdbPopularity } from "./popularity";
 import { unstable_cache } from "next/cache";
 import { koreanMovieAge, type MovieReleaseDates } from "./movie-certification";
 import { loadVisibleMovieAges } from "./ranking-presentation";
@@ -24,7 +25,7 @@ const countryNames:Record<string,string>={KR:"한국",US:"미국",JP:"일본",FR
 const genreIdsByName:Record<string,number>=Object.fromEntries(Object.entries(genreNames).map(([id,name])=>[name,Number(id)]));
 const countryCodesByName:Record<string,string>=Object.fromEntries(Object.entries(countryNames).map(([code,name])=>[name,code]));
 const certificationByAge:Record<string,string>={"전체 관람가":"ALL","12세 이상":"12","15세 이상":"15","19세 이상":"19"};
-type TmdbSummary={id:number;title:string;original_title:string;release_date?:string;overview?:string;poster_path?:string|null;genre_ids?:number[];origin_country?:string[];original_language?:string;vote_average?:number;vote_count?:number;adult?:boolean};
+type TmdbSummary={id:number;title:string;original_title:string;release_date?:string;overview?:string;poster_path?:string|null;genre_ids?:number[];origin_country?:string[];original_language?:string;vote_average?:number;vote_count?:number;popularity?:number;adult?:boolean};
 type TmdbDetail=TmdbSummary & {genres?:{id:number;name:string}[];production_countries?:{iso_3166_1:string}[];release_dates?:MovieReleaseDates;runtime?:number;credits?:{crew?:{job?:string;name?:string;original_name?:string}[]}};
 
 export function tmdbReady(){return Boolean(process.env.TMDB_ACCESS_TOKEN);}
@@ -52,7 +53,7 @@ function fromTmdb(m:TmdbSummary,detail?:TmdbDetail):Movie{
   const genreIds=m.genre_ids ?? detail?.genres?.map(g=>g.id) ?? [];
   const displayAge=koreanMovieAge(detail?.release_dates);
   // Legacy "극영화" means only that TMDB did not tag Animation (16); it is not a verified film form.
-  return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count,runtimeMinutes:Number.isInteger(detail?.runtime)&&(detail?.runtime??0)>0?detail!.runtime:null};
+  return {id:"tmdb-"+m.id,title:m.title||m.original_title,originalTitle:m.original_title,year:Number(m.release_date?.slice(0,4))||0,country:countryNames[countryCode||""]||countryCode||"국가 미확인",genres:genreIds.map(id=>genreNames[id]).filter(Boolean),kind:genreIds.includes(16)?"애니메이션":"극영화",age:displayAge,overview:m.overview||"줄거리 정보가 없습니다.",image:m.poster_path?"https://image.tmdb.org/t/p/w500"+m.poster_path:null,source:"tmdb",externalRating:m.vote_average,externalVotes:m.vote_count,externalPopularity:validTmdbPopularity(m.popularity)?m.popularity:null,runtimeMinutes:Number.isInteger(detail?.runtime)&&(detail?.runtime??0)>0?detail!.runtime:null};
 }
 
 const cachedWatchServices = unstable_cache(async () => normalizeWatchServices(
@@ -114,9 +115,13 @@ function fromKobis(m:KobisMovieDetail):Movie{
     overview:"KOBIS에서는 이 영화의 줄거리와 포스터를 제공하지 않습니다.",image:null,source:"kobis"
   };
 }
-type SearchScope={from:number;to:number;totalRawPages:number};
+type SearchScope={from:number;to:number;totalCandidates:number;sourcePages:number;totalSourcePages:number};
 type CatalogSearchResult={movies:Movie[];source:"demo"|"tmdb";error?:string;partial?:boolean;unavailable?:boolean;page:number;totalPages:number;searchScope?:SearchScope};
 type TmdbSearchPage={results:TmdbSummary[];total_pages:number};
+
+const cachedPopularTitlePool=unstable_cache(async(query:string)=>loadPopularTitlePool(
+  page=>tmdb<TmdbSearchPage>("/search/movie",{query,include_adult:"false",region:"KR",page:String(page)},{timeoutMs:4000,revalidate:0})
+),["title-search-popularity-pool-v1"],{revalidate:900});
 
 function detailMatchesCountry(detail:TmdbDetail,country:string):boolean{
   const code=countryCodesByName[country];
@@ -131,49 +136,49 @@ function detailMatchesAge(detail:TmdbDetail,age:string):boolean{
 export async function searchCatalog(filters:{q?:string;genre?:string;country?:string;kind?:string;age?:string;page?:number} & ViewingFilters):Promise<CatalogSearchResult>{
   const page=Math.max(1,Math.min(SEARCH_MAX_PAGES,filters.page??1));
   const viewing=hasViewingFilters(filters);
+  const q=(filters.q??"").trim();
   const unavailable=(error:string):CatalogSearchResult=>({movies:[],source:"tmdb",unavailable:true,error,page:1,totalPages:1});
   const viewingError="조건에 맞는 영화를 잠시 불러올 수 없습니다. 잠시 후 다시 검색해 주세요.";
   if(!tmdbReady())return viewing?unavailable(viewingError):{movies:filterMovies(demoMovies,filters),source:"demo",page:1,totalPages:1};
   try{
-    if(!await withinPublicLimit(viewing?"catalog-viewing-search":"catalog-search",viewing?30:120,viewing?400:1200)){
+    if(!await withinPublicLimit(viewing?"catalog-viewing-search":q?"catalog-title-search":"catalog-search",viewing||q?30:120,viewing||q?400:1200)){
       if(viewing)return unavailable("검색 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
-      const cached=await cachedMovies(true);
+      const cached=byTmdbPopularity(await cachedMovies(true),movie=>movie.externalPopularity);
       if(cached.length)return {movies:filterMovies(cached,filters),source:"tmdb",error:"검색 요청이 많아 최근 영화 정보를 보여드립니다. 잠시 후 다시 시도해 주세요.",page:1,totalPages:1};
       return {movies:filterMovies(demoMovies,filters),source:"demo",error:"검색 요청이 많아 시연 목록을 보여드립니다. 잠시 후 다시 시도해 주세요.",page:1,totalPages:1};
     }
-    const q=(filters.q??"").trim();
     const genreId=filters.genre?genreIdsByName[filters.genre]:undefined;
     const hasTitleFilters=Boolean(q&&(filters.genre||filters.country||filters.kind||filters.age||viewing));
     const today=koreaToday();
-    // Read source page one first so a bookmarked filtered page can be clamped
-    // before TMDB is asked for an out-of-range page.
-    const params:Record<string,string>={include_adult:"false",region:"KR",page:String(hasTitleFilters?1:page)};
-    if(q)params.query=q;
-    else{
-      params.sort_by="popularity.desc";
+    let scope:SearchScope|null=null;
+    let effectivePage=page;
+    let totalPages=1;
+    let missingPopularity=0;
+    let pages:TmdbSearchPage[];
+    if(q){
+      const pool=await cachedPopularTitlePool(q);
+      const window=popularTitleWindow(page,pool.candidates.length,hasTitleFilters);
+      effectivePage=window.page;
+      totalPages=window.totalPages;
+      missingPopularity=pool.missingPopularity;
+      pages=[{results:pool.candidates.slice(window.offset,window.offset+window.size),total_pages:totalPages}];
+      scope={from:window.from,to:window.to,totalCandidates:pool.candidates.length,sourcePages:pool.sourcePages,totalSourcePages:pool.totalSourcePages};
+    }else{
+      const params:Record<string,string>={include_adult:"false",region:"KR",page:String(page),sort_by:"popularity.desc"};
       Object.assign(params,discoverGenreParams(genreId,filters.kind));
       Object.assign(params,viewingDiscoverParams(filters,today));
       if(filters.country&&countryCodesByName[filters.country])params.with_origin_country=countryCodesByName[filters.country];
       if(filters.age&&certificationByAge[filters.age]){params.certification_country="KR";params.certification=certificationByAge[filters.age];}
-    }
-    const path=q?"/search/movie":"/discover/movie";
-    let first=await tmdb<TmdbSearchPage>(path,params);
-    let effectivePage=page;
-    if(!hasTitleFilters&&page>Math.min(SEARCH_MAX_PAGES,first.total_pages||1)){
-      effectivePage=Math.max(1,Math.min(SEARCH_MAX_PAGES,first.total_pages||1));
-      first=await tmdb<TmdbSearchPage>(path,{...params,page:String(effectivePage)});
-    }
-    const scope=hasTitleFilters?searchPageWindow(page,first.total_pages):null;
-    const pages:TmdbSearchPage[]=[first];
-    if(scope&&scope.from!==Number(params.page)){
-      // A requested window beyond the source's last page uses its final window.
-      params.page=String(scope.from);
-      pages[0]=await tmdb<TmdbSearchPage>("/search/movie",params);
-    }
-    if(scope&&scope.to>scope.from){
-      const more=await Promise.all(Array.from({length:scope.to-scope.from},(_,index)=>
-        tmdb<TmdbSearchPage>("/search/movie",{...params,page:String(scope.from+index+1)})));
-      pages.push(...more);
+      let first=await tmdb<TmdbSearchPage>("/discover/movie",params);
+      if(!Array.isArray(first.results)||!Number.isInteger(first.total_pages)||first.total_pages<0)throw new Error("INVALID_DISCOVER_PAGE");
+      totalPages=Math.max(1,Math.min(SEARCH_MAX_PAGES,first.total_pages||1));
+      if(page>totalPages){
+        effectivePage=totalPages;
+        first=await tmdb<TmdbSearchPage>("/discover/movie",{...params,page:String(effectivePage)});
+      }
+      missingPopularity=first.results.filter(row=>!validTmdbPopularity(row.popularity)).length;
+      if(first.results.length&&missingPopularity===first.results.length)throw new Error("DISCOVER_POPULARITY_UNAVAILABLE");
+      pages=[{...first,results:byTmdbPopularity(first.results,row=>row.popularity)}];
     }
     const summaries=matchingSummariesAcrossPages(pages,genreId,filters.kind)
       .filter(summary=>!q||releaseMatchesViewingFilters(summary.release_date,filters,today));
@@ -184,7 +189,7 @@ export async function searchCatalog(filters:{q?:string;genre?:string;country?:st
       // the remaining candidates. Bound concurrency to protect the upstream.
       const concurrency=viewing?6:8;
       for(let start=0;start<summaries.length;start+=concurrency){
-        const batch=await Promise.all(summaries.slice(start,start+concurrency).map(async summary=>{
+        const batch=await Promise.all(summaries.slice(start,start+concurrency).map(async(summary):Promise<Movie|null>=>{
           try{
             const [detail,availability]=await Promise.all([
               filters.country||filters.age||filters.maxRuntime?tmdb<TmdbDetail>("/movie/"+summary.id,{append_to_response:"release_dates"},{timeoutMs:viewing?3000:8000}):Promise.resolve(null),
@@ -193,7 +198,9 @@ export async function searchCatalog(filters:{q?:string;genre?:string;country?:st
             if(detail&&(detail.adult||filters.country&&!detailMatchesCountry(detail,filters.country)||filters.age&&!detailMatchesAge(detail,filters.age)||!runtimeMatchesViewingFilters(detail.runtime,filters.maxRuntime)))return null;
             if(availability&&!availabilityMatchesViewingFilters(availability,filters))return null;
             const movie=fromTmdb(detail??summary,detail??undefined);
-            return {...movie,...(filters.country?{country:filters.country}:{}),...(filters.age?{age:filters.age}:{})};
+            // Keep the summary pool's popularity snapshot while hydrating other
+            // metadata: a newer detail value must not reshuffle later windows.
+            return {...movie,externalPopularity:summary.popularity,...(filters.country?{country:filters.country}:{}),...(filters.age?{age:filters.age}:{})};
           }catch{failedDetails++;return null;}
         }));
         movies.push(...batch.filter((movie):movie is Movie=>Boolean(movie)));
@@ -206,12 +213,13 @@ export async function searchCatalog(filters:{q?:string;genre?:string;country?:st
         if(filters.age)movie.age=filters.age;
       }
     }
-    return {movies,source:"tmdb",page:scope?.page??effectivePage,totalPages:scope?.totalPages??Math.min(SEARCH_MAX_PAGES,first.total_pages||1),
-      ...(scope?{searchScope:{from:scope.from,to:scope.to,totalRawPages:scope.totalRawPages}}:{}),
-      ...(failedDetails?{partial:true,error:`${failedDetails}편의 상세 정보를 확인하지 못했습니다. 잠시 후 다시 시도하면 더 많은 결과를 볼 수 있습니다.`}:{})};
+    const warnings=[...(failedDetails?[`${failedDetails}편의 상세 정보를 확인하지 못했습니다.`]:[]),...(missingPopularity?[`${missingPopularity}편의 인기 지수를 확인하지 못해 제외했습니다.`]:[])];
+    return {movies:byTmdbPopularity(movies,movie=>movie.externalPopularity),source:"tmdb",page:effectivePage,totalPages,
+      ...(scope?{searchScope:scope}:{}),
+      ...(warnings.length?{partial:true,error:warnings.join(" ")+" 잠시 후 다시 시도해 주세요."}:{})};
   }catch{
     if(viewing)return unavailable(viewingError);
-    try{const cached=await cachedMovies(true);if(cached.length)return {movies:filterMovies(cached,filters),source:"tmdb",error:"영화 정보 제공처가 지연되어 최근에 보관한 정보를 보여드립니다.",page:1,totalPages:1};}catch{}
+    try{const cached=byTmdbPopularity(await cachedMovies(true),movie=>movie.externalPopularity);if(cached.length)return {movies:filterMovies(cached,filters),source:"tmdb",error:"영화 정보 제공처가 지연되어 최근에 보관한 인기 지수 순으로 보여드립니다.",page:1,totalPages:1};}catch{}
     return {movies:filterMovies(demoMovies,filters),source:"demo",error:"영화 정보 제공처에 연결할 수 없어 시연 목록을 보여드립니다.",page:1,totalPages:1};
   }
 }

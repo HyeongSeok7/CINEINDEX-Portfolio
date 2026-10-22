@@ -1,18 +1,6 @@
-// TMDB movie search does not accept Discover's genre, origin-country or
-// certification filters. Search a small, explicit range of its result pages
-// and show every matching title in that range; never label an unchecked range
-// as an exhaustive filtered result.
-export const SEARCH_WINDOW_SIZE = 3;
+// Public catalog paging is bounded; title searches additionally sort their
+// cached summary pool before selecting a window (see popularity.ts).
 export const SEARCH_MAX_PAGES = 50;
-
-export function searchPageWindow(page: number, rawTotalPages: number) {
-  const totalRawPages = Math.max(1, Math.min(SEARCH_MAX_PAGES, Math.trunc(rawTotalPages) || 1));
-  const totalPages = Math.ceil(totalRawPages / SEARCH_WINDOW_SIZE);
-  const currentPage = Math.max(1, Math.min(totalPages, Math.trunc(page) || 1));
-  const from = (currentPage - 1) * SEARCH_WINDOW_SIZE + 1;
-  const to = Math.min(totalRawPages, from + SEARCH_WINDOW_SIZE - 1);
-  return { page: currentPage, totalPages, from, to, totalRawPages };
-}
 
 export function discoverGenreParams(genreId: number | undefined, kind: string | undefined) {
   const ids = [genreId, kind === "애니메이션" ? 16 : undefined].filter((id): id is number => id !== undefined);

@@ -487,6 +487,14 @@ button,input {
   max-width:80%;
   text-wrap:balance
 }
+.film-popularity {
+  margin-top:8px;
+  color:#e4b67c;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.5;
+  font-variant-numeric:tabular-nums
+}
 .film-meta {
   display:flex;
   justify-content:space-between;

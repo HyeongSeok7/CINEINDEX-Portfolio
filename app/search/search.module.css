@@ -137,6 +137,13 @@
   text-underline-offset: 3px;
 }
 
+.sortNote {
+  margin: -7px 0 20px;
+  color: #aeb2bc;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
 .filterNote {
   margin: 10px 0 0;
   color: #aeb2bc;

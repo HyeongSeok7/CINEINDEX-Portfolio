@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, matchingSummariesAcrossPages, searchPageWindow, summaryMatchesMovieFilters } from "../lib/search-utils.ts";
-
-test("title searches with filters inspect adjacent TMDB source pages without skipping a page", () => {
-  assert.deepEqual(searchPageWindow(1, 50), { page: 1, totalPages: 17, from: 1, to: 3, totalRawPages: 50 });
-  assert.deepEqual(searchPageWindow(2, 50), { page: 2, totalPages: 17, from: 4, to: 6, totalRawPages: 50 });
-  assert.deepEqual(searchPageWindow(17, 50), { page: 17, totalPages: 17, from: 49, to: 50, totalRawPages: 50 });
-  assert.deepEqual(searchPageWindow(99, 2), { page: 1, totalPages: 1, from: 1, to: 2, totalRawPages: 2 });
-});
+import { detailHasCountry, detailHasKoreanCertification, discoverGenreParams, matchingSummariesAcrossPages, summaryMatchesMovieFilters } from "../lib/search-utils.ts";
 
 test("genre and animation filters combine instead of overwriting each other", () => {
   assert.deepEqual(discoverGenreParams(18, "애니메이션"), { with_genres: "18,16" });
