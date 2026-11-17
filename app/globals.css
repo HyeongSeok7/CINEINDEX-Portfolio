@@ -1136,10 +1136,23 @@ button,input {
   align-items:end;
   gap:10px;
   margin:24px 0;
-  flex-wrap:wrap
+  flex-wrap:wrap;
+  max-width:100%;
+  min-width:0
+}
+.date-filter-field {
+  width:200px;
+  max-width:100%;
+  min-width:0
 }
 .date-filter input {
-  width:200px;
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  -webkit-appearance:none;
+  appearance:none;
   height:42px;
   background:#1d222b;
   border:1px solid #6b7280;
@@ -1148,6 +1161,9 @@ button,input {
   color:#f4f1ed;
   color-scheme:dark;
   cursor:pointer
+}
+.date-filter input::-webkit-date-and-time-value {
+  text-align:left
 }
 .date-filter input::-webkit-calendar-picker-indicator {
   cursor:pointer;
@@ -1426,9 +1442,18 @@ button,input {
   .compact-links,.recommend-grid {
     grid-template-columns:1fr
   }
-  .date-filter-field,
-  .date-filter input {
+  .date-filter {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(76px,auto);
+    width:min(100%,360px)
+  }
+  .date-filter-field {
+    grid-column:1/-1;
     width:100%
+  }
+  .date-filter button {
+    min-height:44px;
+    justify-content:center
   }
   .box-movie-stats,
   .box-movie-facts dl {

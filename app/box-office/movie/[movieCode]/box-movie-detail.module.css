@@ -137,7 +137,9 @@
   }
 
   .posterColumn {
-    max-width: 230px;
+    justify-self: center;
+    max-width: 260px;
+    text-align: center;
   }
 
   .heroCopy :global(.box-movie-stats) > div {

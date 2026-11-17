@@ -15,6 +15,7 @@ const spacingMovies = [
   { ...movies[2], id: 930003, title: "더 퍼지: 심판의 날", original_title: "The Purge: Election Year", popularity: 100 },
   { ...movies[1], id: 930004, title: "퍼지 로직", original_title: "Unrelated Film", popularity: 1000 },
 ];
+const mobilePosterMovie = { ...movies[3], id: 940001, title: "모바일 레이아웃 검증 영화", original_title: "Mobile Layout Movie", release_date: "2025-01-01", poster_path: "/e2e-mobile-poster.jpg" };
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   if (url.hostname === "api.themoviedb.org") {
@@ -40,23 +41,29 @@ globalThis.fetch = async (input, init) => {
       if(url.searchParams.get("query")==="인기정렬검증") {
         const page=Number(url.searchParams.get("page"))||1;
         body={results:titleOrderMovies.slice((page-1)*20,page*20),total_pages:3};
-      } else body = { results: [...movies, ...spacingMovies].filter(movie => (movie.title + movie.original_title).toLowerCase().includes(url.searchParams.get("query") ?? "")), total_pages: 1 };
+      } else body = { results: [...movies, ...spacingMovies, mobilePosterMovie].filter(movie => (movie.title + movie.original_title).toLowerCase().includes((url.searchParams.get("query") ?? "").toLowerCase())), total_pages: 1 };
     }
     else if (/\/watch\/providers$/.test(path)) body = { results: { KR: { flatrate: [{ provider_id: path.includes("910005") ? 9 : 8, provider_name: "가상 구독 서비스" }], rent: [{ provider_id: 8, provider_name: "Netflix" }], link: `https://www.themoviedb.org/movie/${path.split("/")[2]}/watch?locale=KR` } } };
     else if (/\/videos$/.test(path)) body = { results: [] };
     else if (/\/release_dates$/.test(path)) body = { results: [] };
     else if (/^\/movie\/\d+$/.test(path)) {
-      const movie = [...movies,...titleOrderMovies,...spacingMovies].find(item => item.id === Number(path.split("/").at(-1)));
+      const movie = [...movies,...titleOrderMovies,...spacingMovies,mobilePosterMovie].find(item => item.id === Number(path.split("/").at(-1)));
       body = movie ? { ...movie, popularity:10000-movie.popularity, production_countries: [{ iso_3166_1: "KR" }], release_dates: { results: [{ iso_3166_1: "KR", release_dates: [{ certification: "15" }] }] } } : { success: false };
     } else body = { results: movies, total_pages: 1 };
     return Response.json(body);
   }
   if (url.hostname.includes("kobis.or.kr")) {
+    if (url.pathname.endsWith("/searchMovieInfo.json") && url.searchParams.get("movieCd") === "20250002") return Response.json({ movieInfoResult: { movieInfo: {
+      movieCd: "20250002", movieNm: mobilePosterMovie.title, movieNmEn: mobilePosterMovie.original_title, prdtYear: "2025", openDt: "20250101", showTm: "100", typeNm: "장편",
+      nations: [{ nationNm: "한국" }], genres: [{ genreNm: "드라마" }], audits: [{ watchGradeNm: "15세이상관람가" }],
+    } } });
     if (url.pathname.endsWith("/searchMovieInfo.json") && url.searchParams.get("movieCd") === "20250001") return Response.json({ movieInfoResult: { movieInfo: {
       movieCd: "20250001", movieNm: "통계 검증용 한국 영화", movieNmEn: "Statistics Korean Movie", prdtYear: "2025", openDt: "20250101", showTm: "115", typeNm: "장편",
       nations: [{ nationNm: "한국" }], genres: [{ genreNm: "드라마" }], audits: [{ watchGradeNm: "15세이상관람가" }],
     } } });
-    if (url.pathname.endsWith("/searchDailyBoxOfficeList.json")) return Response.json({ boxOfficeResult: { dailyBoxOfficeList: [] } });
+    if (url.pathname.endsWith("/searchDailyBoxOfficeList.json")) return Response.json({ boxOfficeResult: { dailyBoxOfficeList: [
+      { rank: "1", movieCd: "20250002", movieNm: mobilePosterMovie.title, audiCnt: "11612", audiAcc: "151643", openDt: "2025-01-01" },
+    ] } });
     return Response.json({ movieListResult: { totCnt: 0, movieList: [] } });
   }
   return original(input, init);
