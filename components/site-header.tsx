@@ -4,7 +4,7 @@ import { getCurrentUser, signInPath } from "@/app/auth-user";
 export async function SiteHeader({active}:{active?:"home"|"search"|"rankings"|"box-office"|"me"|"admin"|"movie"}){
   const signedIn = Boolean(await getCurrentUser());
   return <header className="topbar">
-    <Link href="/" className="brand" aria-label="시네인덱스 홈" aria-current={active==="home"?"page":undefined}><span className="brand-mark">C<span>·</span></span><span>CINEINDEX</span></Link>
+    <Link href="/" className="brand" aria-label="시네인덱스 홈" aria-current={active==="home"?"page":undefined}><span className="brand-mark">C</span><span>CINEINDEX</span></Link>
     <nav className="main-nav" aria-label="주 메뉴">
       <ul>
         <li><Link className={active==="search"?"nav-active":""} aria-current={active==="search"?"page":undefined} href="/search">영화 찾기</Link></li>
