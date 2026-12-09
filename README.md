@@ -1,10 +1,10 @@
 # CINEINDEX
 
-**영화를 조건으로 찾고, 순위와 시청처를 살펴보고, 후보 영화와 내 취향을 기록하는 웹 서비스입니다.**
+**시청처와 상영시간으로 영화를 찾고, 최대 3편을 비교하고, 감상 기록을 남기는 웹 서비스입니다.**
 
 AI를 기획과 구현에 활용한 개인 포트폴리오입니다. 영화 검색은 TMDB 인기 지수, 추천 순위는 투표 수를 반영한 보정 점수, 박스오피스는 KOBIS의 일별 관객 순위를 기준으로 보여줍니다.
 
-**[서비스 데모](https://cineindex-web.onrender.com/)** · [포트폴리오 한눈에 보기](https://cineindex-web.onrender.com/project) · [기술 상세](docs/technical-notes.md)
+**[서비스 데모](https://cineindex-web.onrender.com/)** · **[영화 비교 예시](https://cineindex-web.onrender.com/compare?movies=tmdb-155,tmdb-272)** · [포트폴리오 한눈에 보기](https://cineindex-web.onrender.com/project) · [기술 상세](docs/technical-notes.md)
 
 > Render 무료 인스턴스가 쉬고 있었다면 첫 접속이 늦어질 수 있습니다.
 
@@ -15,7 +15,7 @@ AI를 기획과 구현에 활용한 개인 포트폴리오입니다. 영화 검�
 1. **[영화 찾기](https://cineindex-web.onrender.com/search?q=%EB%8D%94%ED%8D%BC%EC%A7%80)**에서 ‘더퍼지’처럼 띄어쓰기 없이 검색하고, 시청처·장르·상영시간 등의 조건을 조합해 보세요.
 2. **[영화 순위](https://cineindex-web.onrender.com/rankings)**에서 TMDB 평가, 여러 해의 작품을 비교한 추천, 사이트 이용자 평가를 확인하세요. 각 순위의 ‘자세히 보기’에서 장르별 결과도 볼 수 있습니다.
 3. **[박스오피스](https://cineindex-web.onrender.com/box-office)**에서 날짜를 바꿔 보고, 영화를 눌러 관객 수·관람등급·출연진을 확인하세요.
-4. 검색·순위·박스오피스에서 ‘비교 담기’를 눌러 최대 3편을 고르세요. 상영시간, 한국 관람등급, 시청처, TMDB 평점과 CINEINDEX 평점을 비교할 수 있습니다. [배트맨 영화 2편 비교 예시](https://cineindex-web.onrender.com/compare?movies=tmdb-155,tmdb-272)
+4. 검색·순위·박스오피스에서 ‘비교 담기’를 눌러 최대 3편을 고르세요. 상영시간, 한국 관람등급, 시청처, TMDB 평점과 CINEINDEX 평점을 비교할 수 있습니다.
 
 로그인하면 영화를 저장하고 관람일·평점·후기를 남길 수 있습니다. **내 취향**에서 기록을 검색하고 월별 관람 통계와 장르 기반 추천을 확인할 수 있습니다.
 
@@ -46,9 +46,9 @@ AI를 기획과 구현에 활용한 개인 포트폴리오입니다. 영화 검�
 <details>
 <summary>영화 비교 화면 보기</summary>
 
-![상영시간과 국내 관람등급, 두 출처의 평점, 한국 시청처를 나란히 표시한 영화 비교 화면](docs/images/cineindex-comparison.jpg)
+![다크 나이트와 배트맨 비긴즈의 포스터, 상영시간, 한국 관람등급, 평점과 시청처를 나란히 표시한 영화 비교 화면](docs/images/cineindex-comparison.jpg)
 
-가상 영화와 테스트 평점으로 비교 화면을 검증한 결과입니다.
+운영 사이트에서 **다크 나이트**와 **배트맨 비긴즈**를 비교한 화면입니다. [같은 화면 체험하기](https://cineindex-web.onrender.com/compare?movies=tmdb-155,tmdb-272)
 
 </details>
 
@@ -66,7 +66,7 @@ AI를 기능 요구사항 정리, 화면과 코드 초안, 오류 원인 조사,
 | 계정과 데이터 | Better Auth, PostgreSQL (Neon) |
 | 영화 정보와 운영 | TMDB·KOBIS API, Render, GitHub Actions |
 
-GitHub Actions에서 단위 테스트, PostgreSQL 통합 테스트, 타입 검사와 빌드, Playwright 브라우저 테스트를 실행하도록 구성했습니다. [검증 워크플로](.github/workflows/verify.yml)
+GitHub Actions에서 단위 테스트, PostgreSQL 통합 테스트, 타입 검사와 빌드, Playwright 브라우저 테스트를 실행하도록 구성했습니다. [검증 워크플로](.github/workflows/verify.yml) · [검증 통과 결과](https://github.com/HyeongSeok7/CINEINDEX-Portfolio/actions/runs/48280311089) · [전체 실행 이력](https://github.com/HyeongSeok7/CINEINDEX-Portfolio/actions/workflows/verify.yml)
 
 [데이터 흐름과 기술 상세](docs/technical-notes.md) · [서비스 데이터 출처](https://cineindex-web.onrender.com/sources)
 
