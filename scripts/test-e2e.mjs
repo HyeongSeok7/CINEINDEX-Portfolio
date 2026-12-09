@@ -27,7 +27,7 @@ try {
   const auth = betterAuth({ database: pool, baseURL: base, secret, plugins: [admin()], emailAndPassword: { enabled: true }, advanced: { database: { validateSchema: false } } });
   await (await getMigrations(auth.options)).runMigrations();
   await pool.query(await readFile(new URL("../db/pg-schema.sql", import.meta.url), "utf8"));
-  for (const name of ["member", "admin"]) {
+  for (const name of ["member", "admin", "security-member"]) {
     const result = await auth.api.signUpEmail({ body: { name: `E2E ${name}`, email: `${name}@example.invalid`, password: "E2E-Only-Password-2026!" } });
     await pool.query('UPDATE "user" SET "emailVerified"=true,role=$1 WHERE id=$2', [name === "admin" ? "admin" : "user", result.user.id]);
   }
