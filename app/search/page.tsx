@@ -131,7 +131,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         {result.searchScope && result.searchScope.totalSourcePages > result.searchScope.sourcePages ? <p className={styles.sourceNote}>제목 검색에서 확인한 {result.searchScope.sourcePages}개 페이지의 후보를 인기 지수로 정렬합니다. 확인 범위 밖의 영화는 포함하지 않습니다.</p> : null}
         {result.source === "tmdb" && !result.unavailable ? <p className={styles.sortNote}>인기 지수는 TMDB의 관심도 지표이며 평점과 다릅니다. 각 영화에 표시된 인기 지수를 기준으로 정렬합니다.</p> : null}
         {result.movies.length ? (
-          <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} showPopularity={result.source === "tmdb"} />)}</div>
+          <div className="film-grid">{result.movies.map((movie, index) => <MovieCard key={movie.id} movie={movie} index={index} showPopularity={result.source === "tmdb"} compare />)}</div>
         ) : (
           <div className="empty-panel">
             <h2>{result.unavailable ? validationError ? "검색 조건을 확인해 주세요" : "영화 정보를 불러오지 못했어요" : result.searchScope ? "이 검색 범위에서 영화를 찾지 못했어요" : "이 페이지에서 영화를 찾지 못했어요"}</h2>

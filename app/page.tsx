@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Search, SlidersHorizontal, Sparkles, Ticket, Heart, ArrowUpRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -6,11 +7,12 @@ import { MovieCard } from "@/components/movie-card";
 import { HomeHero, type FeaturedMovie } from "@/components/home-hero";
 import { searchCatalog } from "@/lib/providers";
 
-export const dynamic="force-dynamic";
-export default async function Home() {
-  const result=await searchCatalog({});
-  const catalogLabel=result.source==="demo"?"시연 목록":result.error?"저장된 영화":"TMDB 인기 조회";
-  const catalogDescription=result.source==="demo"?"기능을 살펴볼 수 있는 시연용 영화입니다.":result.error?"최근에 보관한 영화 정보 중 일부입니다.":"TMDB에서 인기순으로 조회한 영화 중 4편입니다.";
+export const dynamic = "force-dynamic";
+
+type HomeCatalog = ReturnType<typeof searchCatalog>;
+
+export default function Home() {
+  const catalog = searchCatalog({});
   return (
     <main className="site-shell">
       <SiteHeader active="home"/>
@@ -24,17 +26,18 @@ export default async function Home() {
             <label className="hero-search-label" htmlFor="home-movie-search">영화 제목으로 찾기</label>
             <form action="/search" className="hero-search">
               <Search size={20} aria-hidden="true" />
-              <Input id="home-movie-search" name="q" placeholder="영화 제목을 검색해 보세요" />
+              <Input id="home-movie-search" name="q" type="search" maxLength={100} placeholder="영화 제목을 검색해 보세요" />
               <button type="submit">검색</button>
             </form>
             <Link href="/search?advanced=1" className="hero-filter-link"><SlidersHorizontal size={19} aria-hidden="true" /><span><strong>조건으로 영화 찾기</strong><small>시청처 · 상영시간 · 장르 · 개봉 시기</small></span><ArrowUpRight size={19} aria-hidden="true" /></Link>
             <div className="quick-tags"><span>바로 둘러보기</span><a href="/search?genre=드라마">드라마</a><a href="/search?genre=스릴러">스릴러</a><a href="/search?country=한국">한국 영화</a></div>
             <p className="first-visit-note">검색과 순위는 로그인 없이 볼 수 있어요. 찜과 평점은 로그인 후 이용할 수 있습니다.</p>
           </div>
-          <HomeHero movies={result.movies.filter((movie): movie is FeaturedMovie => Boolean(movie.image)).slice(0, 4)} label={result.source==="demo"?"시연 영화":result.error?"저장된 영화":"TMDB 인기 영화"} />
+          <Suspense fallback={<div className="intro-visual home-loading" aria-hidden="true" />}>
+            <FeaturedCatalog catalog={catalog} />
+          </Suspense>
         </section>
 
-        {result.error?<p className="inline-info" role="status">{result.error}</p>:null}
         <section className="start-section" aria-labelledby="start-title">
           <div className="section-head"><div><p className="section-kicker">START HERE</p><h2 id="start-title">무엇부터 볼까요?</h2></div></div>
           <div className="feature-grid">
@@ -44,14 +47,44 @@ export default async function Home() {
           </div>
         </section>
 
-        <section className="section-head"><div><p className="section-kicker">EXPLORE THE CATALOG</p><h2>영화 둘러보기 <span>{catalogLabel}</span></h2><p className="section-description">{catalogDescription}</p></div><Link href="/search" className="section-link">영화 더 보기 <ArrowUpRight size={17} aria-hidden="true"/></Link></section>
-        <div className="film-grid">
-          {result.movies.slice(0,4).map((movie,index)=><MovieCard movie={movie} index={index} key={movie.id}/>)}
-        </div>
-
-        <p className="demo-note">{result.source==="demo"?"현재 영화 목록은 기능 시연용입니다. 실제 최신 순위는 데이터 제공 API 연결 후 표시됩니다.":"영화 정보 제공: TMDB. 이 서비스는 TMDB의 보증·인증을 받은 서비스가 아닙니다."}</p>
+        <section aria-labelledby="home-catalog-title">
+          <div className="section-head"><div><p className="section-kicker">EXPLORE THE CATALOG</p><h2 id="home-catalog-title">영화 둘러보기</h2></div><Link href="/search" className="section-link">영화 더 보기 <ArrowUpRight size={17} aria-hidden="true" /></Link></div>
+          <Suspense fallback={<CatalogPlaceholder />}>
+            <CatalogPreview catalog={catalog} />
+          </Suspense>
+        </section>
       </div>
     </main>
   );
 }
 
+
+async function FeaturedCatalog({ catalog }: { catalog: HomeCatalog }) {
+  const result = await catalog;
+  const label = result.source === "demo" ? "시연 영화" : result.error ? "저장된 영화" : "TMDB 인기 영화";
+  const movies = result.movies.filter((movie): movie is FeaturedMovie => Boolean(movie.image)).slice(0, 4);
+  return <HomeHero movies={movies} label={label} />;
+}
+
+function CatalogPlaceholder() {
+  return <>
+    <p className="catalog-description" role="status">영화 목록을 불러오는 중입니다.</p>
+    <div className="film-grid" aria-hidden="true">
+      {[0, 1, 2, 3].map(index => <div className="film-art home-loading" key={index} />)}
+    </div>
+  </>;
+}
+
+async function CatalogPreview({ catalog }: { catalog: HomeCatalog }) {
+  const result = await catalog;
+  const description = result.source === "demo" ? "기능을 살펴볼 수 있는 시연용 영화입니다."
+    : result.error ? "최근에 보관한 영화 정보 중 일부입니다." : "TMDB에서 인기순으로 조회한 영화 중 4편입니다.";
+  return <>
+    {result.error ? <p className="inline-info" role="status">{result.error}</p> : null}
+    <p className="catalog-description">{description}</p>
+    <div className="film-grid">
+      {result.movies.slice(0, 4).map((movie, index) => <MovieCard movie={movie} index={index} key={movie.id} />)}
+    </div>
+    {result.source === "tmdb" ? <p className="demo-note">영화 정보 제공: TMDB. 이 서비스는 TMDB의 보증·인증을 받은 서비스가 아닙니다.</p> : null}
+  </>;
+}

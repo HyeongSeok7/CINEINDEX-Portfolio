@@ -1,16 +1,18 @@
 import Link from "next/link";
 import type { Movie } from "@/lib/catalog";
 import { movieHref } from "@/lib/movie-links";
+import { isComparableMovie } from "@/lib/compare";
+import { CompareToggle } from "./movie-comparison";
 import { popularityLabel, validTmdbPopularity } from "@/lib/popularity";
 
 const tones=["umber","blue","plum","sand"];
-export function MovieCard({movie,index,metric,showPopularity=false}:{movie:Movie;index:number;metric?:string;showPopularity?:boolean}){
+export function MovieCard({movie,index,metric,showPopularity=false,compare=false}:{movie:Movie;index:number;metric?:string;showPopularity?:boolean;compare?:boolean}){
   const hasExternalRating = movie.source === "tmdb" && typeof movie.externalRating === "number"
     && Number.isFinite(movie.externalRating) && movie.externalRating >= 0 && movie.externalRating <= 10
     && Number.isFinite(movie.externalVotes) && (movie.externalVotes ?? 0) > 0;
-  return <Link className="film-card" href={movieHref(movie.id)}>
+  const card = <Link className="film-card" href={movieHref(movie.id)}>
     <div className={"film-art art-"+tones[index%tones.length]}>
-      {movie.image?<img className="film-poster" src={movie.image} alt={movie.title+" 포스터"} loading="lazy"/>:null}
+      {movie.image?<img className="film-poster" src={movie.image} alt="" loading="lazy" decoding="async"/>:null}
       <span className="film-number">{String(index+1).padStart(2,"0")}</span>
       {!movie.image?<span className="film-art-title">{movie.originalTitle}</span>:null}
     </div>
@@ -24,4 +26,9 @@ export function MovieCard({movie,index,metric,showPopularity=false}:{movie:Movie
       </span>
     </div> : null}
   </Link>;
+
+  return compare && isComparableMovie(movie.id) ? <div className="film-card-with-actions">
+    {card}
+    <CompareToggle id={movie.id} title={movie.title} />
+  </div> : card;
 }

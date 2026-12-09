@@ -7,6 +7,17 @@
   overflow: hidden;
 }
 
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  background: #11151c;
+  padding: 0 24px 14px;
+}
+
+@media (max-width: 550px) {
+  .actions { justify-content: flex-start; padding: 0 12px 14px 120px; }
+}
+
 .list li + li { border-top: 1px solid #303641; }
 
 .row {

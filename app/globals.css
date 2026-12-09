@@ -63,13 +63,28 @@ a {
   color:inherit;
   text-decoration:none
 }
-:where(a,button,input,select,textarea):focus-visible {
+:where(a,button,input,select,textarea,summary):focus-visible {
   outline:2px solid #e8ac63;
   outline-offset:3px
 }
 button,input {
   font:inherit
 }
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 10px;
+  left: 10px;
+  transform: translateY(-160%);
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700
+}
+.skip-link:focus { transform: none }
+#site-content { scroll-margin-top: 12px }
+#site-content:focus { outline: none }
 .site-shell {
   min-height:100vh;
   background:radial-gradient(circle at 86% 0%,#21202a 0,transparent 24rem),#0b0d12
@@ -292,7 +307,7 @@ button,input {
 .intro-visual {
   position:relative;
   margin:24px 0 24px;
-  background:#23212a url('/cinema-theater-hero.png') center/cover no-repeat;
+  background:#23212a url('/cinema-theater-hero.webp') center/cover no-repeat;
   min-height:390px;
   overflow:hidden
 }
@@ -434,8 +449,15 @@ button,input {
 .film-card {
   min-width:0
 }
+.film-card-with-actions {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px
+}
+.film-card-with-actions > :last-child { margin-top: auto }
 .film-art {
-  height:235px;
+  aspect-ratio: 2 / 3;
   display:flex;
   flex-direction:column;
   justify-content:space-between;
@@ -524,7 +546,19 @@ button,input {
   white-space:nowrap
 }
 .film-card p {
-  margin:5px 0 0
+  margin:5px 0 0;
+  white-space: normal
+}
+.film-meta h3 { word-break: keep-all; overflow-wrap: anywhere }
+.catalog-description {
+  margin: 0 0 14px;
+  color: #b8bec9;
+  font-size: 14px
+}
+.home-loading { background: #171b24 }
+.home-loading::after { display: none }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
 }
 .film-card:hover .film-art {
   border-color:#d7a262
@@ -604,6 +638,7 @@ button,input {
   }
 }
 @media(max-width:600px) {
+  html { scroll-padding-bottom: calc(66px + env(safe-area-inset-bottom)) }
   .topbar {
     height:66px;
     gap:10px
@@ -673,7 +708,6 @@ button,input {
     grid-template-columns:1fr
   }
   .film-art {
-    height:190px;
     padding:13px
   }
   .film-art-title {

@@ -23,6 +23,9 @@ globalThis.fetch = async (input, init) => {
     let body;
     if (path === "/watch/providers/movie") body = { results: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }, { provider_id: 97, provider_name: "조회 실패 테스트", display_priority: 2 }] };
     else if (path === "/discover/movie") {
+      if (url.searchParams.size === 5 && url.searchParams.get("sort_by") === "popularity.desc" && url.searchParams.get("page") === "1") {
+        await new Promise(resolve => setTimeout(resolve, 1800));
+      }
       if (url.searchParams.get("with_watch_providers") === "97") throw new Error("Injected upstream outage");
       const genres = (url.searchParams.get("with_genres") ?? "").split(",").filter(Boolean).map(Number);
       const without = (url.searchParams.get("without_genres") ?? "").split(",").filter(Boolean).map(Number);
@@ -43,6 +46,7 @@ globalThis.fetch = async (input, init) => {
         body={results:titleOrderMovies.slice((page-1)*20,page*20),total_pages:3};
       } else body = { results: [...movies, ...spacingMovies, mobilePosterMovie].filter(movie => (movie.title + movie.original_title).toLowerCase().includes((url.searchParams.get("query") ?? "").toLowerCase())), total_pages: 1 };
     }
+    else if (path === "/movie/910003/watch/providers") throw new Error("Injected watch provider outage");
     else if (/\/watch\/providers$/.test(path)) body = { results: { KR: { flatrate: [{ provider_id: path.includes("910005") ? 9 : 8, provider_name: "가상 구독 서비스" }], rent: [{ provider_id: 8, provider_name: "Netflix" }], link: `https://www.themoviedb.org/movie/${path.split("/")[2]}/watch?locale=KR` } } };
     else if (/\/videos$/.test(path)) body = { results: [] };
     else if (/\/release_dates$/.test(path)) body = { results: [] };
@@ -53,6 +57,10 @@ globalThis.fetch = async (input, init) => {
     return Response.json(body);
   }
   if (url.hostname.includes("kobis.or.kr")) {
+    if (url.pathname.endsWith("/searchMovieInfo.json") && url.searchParams.get("movieCd") === "20259999") return Response.json({ movieInfoResult: { movieInfo: {
+      movieCd: "20259999", movieNm: "연결 검증용 드라마", prdtYear: "2024", openDt: "20240101", showTm: "100", typeNm: "장편",
+      nations: [{ nationNm: "한국" }], genres: [{ genreNm: "드라마" }], audits: [{ watchGradeNm: "15세이상관람가" }],
+    } } });
     if (url.pathname.endsWith("/searchMovieInfo.json") && url.searchParams.get("movieCd") === "20250002") return Response.json({ movieInfoResult: { movieInfo: {
       movieCd: "20250002", movieNm: mobilePosterMovie.title, movieNmEn: mobilePosterMovie.original_title, prdtYear: "2025", openDt: "20250101", showTm: "100", typeNm: "장편",
       nations: [{ nationNm: "한국" }], genres: [{ genreNm: "드라마" }], audits: [{ watchGradeNm: "15세이상관람가" }],

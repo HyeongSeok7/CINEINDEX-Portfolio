@@ -113,7 +113,7 @@ function fromKobis(m:KobisMovieDetail):Movie{
   return {
     id:"kobis-"+m.movieCode,title:m.title,originalTitle:m.englishTitle||m.title,year,
     country:m.nations[0]||"국가 미확인",genres:m.genres,kind,age:m.audienceRating,
-    overview:"KOBIS에서는 이 영화의 줄거리와 포스터를 제공하지 않습니다.",image:null,source:"kobis"
+    overview:"KOBIS에서는 이 영화의 줄거리와 포스터를 제공하지 않습니다.",image:null,source:"kobis",runtimeMinutes:m.runtimeMinutes
   };
 }
 type SearchScope={from:number;to:number;totalCandidates:number;sourcePages:number;totalSourcePages:number};

@@ -31,6 +31,11 @@ try {
     const result = await auth.api.signUpEmail({ body: { name: `E2E ${name}`, email: `${name}@example.invalid`, password: "E2E-Only-Password-2026!" } });
     await pool.query('UPDATE "user" SET "emailVerified"=true,role=$1 WHERE id=$2', [name === "admin" ? "admin" : "user", result.user.id]);
   }
+  await pool.query(`INSERT INTO movie_identity_links (kobis_id, tmdb_id, verified_at, evidence)
+    VALUES ('kobis-20259999', 'tmdb-910004', 1, 'Isolated comparison test fixture')`);
+  await pool.query(`INSERT INTO reviews (id, movie_id, user_id, display_name, rating, created_at, updated_at)
+    SELECT 'comparison-review-fixture', 'kobis-20259999', id, name, 9, 1, 1
+    FROM "user" WHERE email='admin@example.invalid'`);
   const fixture = fileURLToPath(new URL("../tests/e2e/upstream-fixture.mjs", import.meta.url));
   const env = { ...process.env, DATABASE_URL: target.href, TEST_DATABASE_URL: target.href, BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: secret,
     CINEINDEX_E2E: "1", TMDB_ACCESS_TOKEN: "e2e-fixture", KOBIS_API_KEY: "e2e-fixture", SYNC_SECRET: "e2e-fixture-sync", EMAIL_FROM: "", BREVO_API_KEY: "", RESEND_API_KEY: "", RENDER_EXTERNAL_HOSTNAME: "", NEXT_TELEMETRY_DISABLED: "1", NODE_OPTIONS: `--import=${pathToFileURL(fixture).href}` };

@@ -39,14 +39,15 @@
 .advanced {
   border-top: 1px solid #30343d;
   margin-top: 18px;
-  padding-top: 15px;
+  padding-top: 10px;
 }
 
 .advanced summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #e7b880;
+  min-height: 44px;
+  color: #efbd83;
   cursor: pointer;
   font-size: 15px;
   font-weight: 700;
@@ -69,7 +70,7 @@
 }
 
 .advanced summary span {
-  color: #9298a2;
+  color: #afb7c4;
   font-size: 12px;
   font-weight: 400;
 }
@@ -304,4 +305,18 @@
     flex-direction: column;
   }
 
+  .form .advancedFields {
+    gap: 12px 8px;
+  }
+
+  .startHere a,
+  .filterChip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 360px) {
+  .form .advancedFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

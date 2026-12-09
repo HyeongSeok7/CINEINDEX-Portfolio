@@ -188,10 +188,11 @@ export async function latestSync() {
     'SELECT source,status,started_at AS "startedAt",finished_at AS "finishedAt",item_count AS "itemCount",error FROM sync_runs ORDER BY started_at DESC LIMIT 1');
   return result.rows[0] ?? null;
 }
-export async function reviewStats(): Promise<Map<string, ReviewStat>> {
+export async function reviewStats(movieIds?: readonly string[]): Promise<Map<string, ReviewStat>> {
   const result = await getPool().query<{movieId:string;count:string;average:number}>(
     `${effectiveReviewsSql} SELECT canonical_movie_id AS "movieId",COUNT(*)::text AS count,
-      AVG(rating)::float8 AS average FROM effective_reviews GROUP BY canonical_movie_id`);
+      AVG(rating)::float8 AS average FROM effective_reviews
+      ${movieIds ? "WHERE canonical_movie_id=ANY($1::text[])" : ""} GROUP BY canonical_movie_id`, movieIds ? [movieIds] : []);
   return new Map(result.rows.map(row => {
     const count = Number(row.count);
     return [row.movieId, {movieId:row.movieId,count,average:row.average,score:bayesianScore(row.average/2,count)}];

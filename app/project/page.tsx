@@ -12,6 +12,16 @@ export default function ProjectPage() {
           <p>어떤 문제를 풀었고, 데이터와 추천 결과를 어떻게 검증하는지 공개합니다.</p>
         </div>
 
+        <section className="method-panel" aria-labelledby="demo-title">
+          <h2 id="demo-title">로그인 없이 체험하기</h2>
+          <p>‘더퍼지’를 붙여 검색해 시리즈를 확인하거나, 비교 화면에서 두 영화의 상영시간·관람등급·평점·한국 시청처를 한눈에 살펴보세요.</p>
+          <div className="project-links">
+            <Link href="/search?q=더퍼지">제목 검색 체험</Link>
+            <Link href="/compare?movies=tmdb-155,tmdb-272" prefetch={false}>다크 나이트와 배트맨 비긴즈 비교</Link>
+            <Link href="/box-office">일별 박스오피스</Link>
+          </div>
+        </section>
+
         <div className="project-grid">
           <section>
             <span>01 / SEARCH</span>
@@ -34,6 +44,12 @@ export default function ProjectPage() {
             <p>회원은 자신의 기록을 보고 표시 이름·이메일·비밀번호를 관리하며 다른 기기의 로그인도 해제할 수 있습니다. 계정을 삭제하거나 문제 있는 후기를 신고할 수도 있습니다. 관리자만 신고를 처리하고 다른 사람의 후기를 삭제할 수 있습니다. 가입 인증 메일 전송에 실패하면 재요청을 안내하고, 비밀번호 재설정은 계정 존재 여부를 숨기기 위해 중립적으로 응답합니다.</p>
           </section>
         </div>
+
+        <section className="method-panel">
+          <h2>검색부터 영화 비교까지</h2>
+          <p>홈 검색창과 탐색 링크는 먼저 표시하고, 인기 영화는 TMDB 응답이 도착하면 같은 화면에 채웁니다. 영화 찾기·추천 순위·박스오피스에서 담은 비교 목록은 브라우저에 보관됩니다. 비교 주소를 공유하면 로그인 없이 같은 작품을 볼 수 있습니다.</p>
+          <p>비교 화면에 TMDB 평균 평점과 CINEINDEX 이용자 평점의 만점과 평가 수를 표시합니다. KOBIS 작품의 시청처와 TMDB 평점은 두 영화 ID의 연결이 검증된 경우에 표시합니다.</p>
+        </section>
 
         <section className="method-panel">
           <h2>영화를 발견한 뒤에도 이어지는 기록</h2>

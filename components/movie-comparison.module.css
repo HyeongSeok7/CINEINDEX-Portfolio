@@ -1,0 +1,86 @@
+.toggleArea {
+  min-width: 0;
+}
+
+.limit {
+  margin: 5px 0 0;
+  color: #dfc5a2;
+  font-size: 12px;
+}
+
+.toggle, .remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #444c5a;
+  border-radius: 6px;
+  background: #161b24;
+  color: #e5e9f1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toggle:hover, .remove:hover, .toggle[aria-pressed="true"] {
+  border-color: #e8ac63;
+  color: #f2be7f;
+}
+
+.toggle[aria-pressed="true"] { background: #28201a; }
+
+.tray {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: #151922;
+  border-bottom: 1px solid #44404a;
+}
+
+.trayInline {
+  position: static;
+  margin-block: 16px;
+  border: 1px solid #44404a;
+  border-radius: 8px;
+}
+
+.trayInner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  max-width: 1376px;
+  margin-inline: auto;
+  padding: 6px 18px;
+  min-height: 52px;
+}
+
+.trayCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.trayCount strong { color: #e8ac63; margin-left: 3px; }
+.trayHint { font-size: 12px; color: #c7ccd6; }
+
+.clear {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 36px;
+  border-radius: 6px;
+  color: #c7ccd6;
+  cursor: pointer;
+}
+
+.clear:hover { background: #2b313e; color: #fff; }
+
+@media (max-width: 550px) {
+  .toggle, .clear, .remove { min-height: 44px; }
+  .trayInner { justify-content: space-between; gap: 6px; }
+}

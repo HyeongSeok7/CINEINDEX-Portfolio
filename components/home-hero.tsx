@@ -27,7 +27,7 @@ export function HomeHero({ movies, label }: { movies: FeaturedMovie[]; label: st
 
   return (
     <div className="intro-visual" aria-label="영화 미리보기 슬라이드">
-      <img className="visual-poster" src={slide.image} alt="" key={slide.id} />
+      <img className="visual-poster" src={slide.image} alt="" fetchPriority={currentIndex === 0 ? "high" : "auto"} key={slide.id} />
       <div className="visual-gradient" />
       <div className="visual-label" aria-live="polite" aria-atomic="true">
         <span>{label} · {slide.year || "연도 미상"}</span>
