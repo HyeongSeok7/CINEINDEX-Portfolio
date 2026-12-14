@@ -33,7 +33,17 @@
 
 .row[data-top="true"] { background: linear-gradient(100deg, #211c16 0%, #14171d 30%, #11151c 70%); }
 .row:hover { background: #1b2029; }
-.row:focus-visible { outline: 2px solid #edb261; outline-offset: -3px; }
+.row:focus-visible,
+.rankingRow:has(.titleLink:focus-visible) { outline: 2px solid #edb261; outline-offset: -3px; }
+
+.rankingRow { position: relative; }
+.titleLink:focus-visible { outline: none; }
+
+/* Stretch the detail link across the row while keeping the compare control independent. */
+.titleLink::after { content: ""; position: absolute; inset: 0; }
+
+.rankingSummary { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
+.rankingAction { position: relative; z-index: 1; text-align: end; }
 
 .rank { font-size: 26px; font-weight: 750; color: #b7bfcc; font-variant-numeric: tabular-nums; }
 .row[data-top="true"] .rank { color: #edb261; }
@@ -79,7 +89,9 @@
   .metadata, .genres { font-size: 12px; }
   .ageBadge { margin-top: 7px; gap: 5px; font-size: 11px; }
   .ageIcon { width: 22px; height: 22px; }
-  .score { grid-column: 3; flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; }
+  .rankingSummary { grid-column: 3; align-items: flex-start; }
+  .rankingAction { text-align: start; }
+  .score { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; }
   .scoreLabel, .votes { font-size: 11px; }
   .scoreValue { font-size: 11px; }
   .scoreValue strong { font-size: 22px; }

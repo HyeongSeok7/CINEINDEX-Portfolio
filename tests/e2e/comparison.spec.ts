@@ -35,8 +35,29 @@ test("compare across search, rankings and box office, then share and remove film
 
   await page.goto("/rankings/tmdb");
   const longFilm = page.getByRole("button", { name: "비교 담기 · 테스트 긴 영화", exact: true });
-  await longFilm.click();
+  const rankedRow = page.getByRole("listitem").filter({ has: longFilm });
+  const movieLink = rankedRow.getByRole("link", { name: "테스트 긴 영화", exact: true });
+  await expect(movieLink).toBeVisible();
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const votes = await rankedRow.getByText("1,000표", { exact: true }).boundingBox();
+    const action = await longFilm.boundingBox();
+    const row = await rankedRow.boundingBox();
+    expect(action!.y - (votes!.y + votes!.height)).toBeGreaterThanOrEqual(0);
+    expect(action!.y - (votes!.y + votes!.height)).toBeLessThanOrEqual(12);
+    expect(action!.x + action!.width).toBeLessThan(row!.x + row!.width);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await rankedRow.screenshot({ path: `outputs/ranking-compare-${width}.png` });
+  }
+  await movieLink.focus();
+  await page.keyboard.press("Tab");
+  await expect(longFilm).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(longFilm).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/rankings\/tmdb$/);
+  await movieLink.click();
+  await expect(page).toHaveURL(/\/movie\/tmdb-910003$/);
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.goto("/box-office?date=20250102");
   const boxOfficeFilm = page.getByRole("button", { name: "비교 담기 · 모바일 레이아웃 검증 영화" });

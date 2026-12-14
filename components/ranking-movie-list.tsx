@@ -29,25 +29,27 @@ export function RankingMovieList({ entries, ages, firstRank = 1, scale = "10", v
     {entries.map((item, index) => {
       const rank = firstRank + index;
       const movie = item.movie;
-      return <li key={movie.id}>
-        <Link href={movieHref(movie.id)} className={styles.row} data-top={rank <= 3 ? "true" : undefined}>
-          <span className={styles.rank} aria-label={`${rank}위`}>{String(rank).padStart(2, "0")}</span>
-          <RankingPoster src={movie.image} />
-          <div className={styles.info}>
-            <Heading className={styles.title}>{movie.title}</Heading>
-            <p className={styles.metadata}>{movie.year ? `${movie.year}년` : "연도 미상"}{movie.country && movie.country !== "국가 미확인" ? ` · ${movie.country}` : ""}</p>
-            {movie.genres.length ? <p className={styles.genres}>{movie.genres.join(" · ")}</p> : null}
-            <Suspense fallback={<MovieAgeBadge age={movie.age} loading={movie.source === "tmdb"} />}>
-              <ResolvedAge movie={movie} ages={ages} />
-            </Suspense>
-          </div>
+      return <li key={movie.id} className={`${styles.row} ${styles.rankingRow}`} data-top={rank <= 3 ? "true" : undefined}>
+        <span className={styles.rank} aria-label={`${rank}위`}>{String(rank).padStart(2, "0")}</span>
+        <RankingPoster src={movie.image} />
+        <div className={styles.info}>
+          <Heading className={styles.title}>
+            <Link href={movieHref(movie.id)} className={styles.titleLink}>{movie.title}</Link>
+          </Heading>
+          <p className={styles.metadata}>{movie.year ? `${movie.year}년` : "연도 미상"}{movie.country && movie.country !== "국가 미확인" ? ` · ${movie.country}` : ""}</p>
+          {movie.genres.length ? <p className={styles.genres}>{movie.genres.join(" · ")}</p> : null}
+          <Suspense fallback={<MovieAgeBadge age={movie.age} loading={movie.source === "tmdb"} />}>
+            <ResolvedAge movie={movie} ages={ages} />
+          </Suspense>
+        </div>
+        <div className={styles.rankingSummary}>
           <div className={styles.score}>
             <span className={styles.scoreLabel}>보정 점수</span>
             <span className={styles.scoreValue}><strong>{item.score.toFixed(2)}</strong><span> / {scale}</span></span>
             <span className={styles.votes}>{item.voteCount.toLocaleString("ko-KR")}{voteUnit}</span>
           </div>
-        </Link>
-        {isComparableMovie(movie.id) ? <div className={styles.actions}><CompareToggle id={movie.id} title={movie.title} /></div> : null}
+          {isComparableMovie(movie.id) ? <div className={styles.rankingAction}><CompareToggle id={movie.id} title={movie.title} /></div> : null}
+        </div>
       </li>;
     })}
   </ol>;
